@@ -29,16 +29,18 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
 
 (async () => {
   const browser = await chromium.launch({
-    args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+    args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu-sandbox', '--mute-audio',
+           '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
            '--autoplay-policy=no-user-gesture-required']
   });
   const ctx = await browser.newContext({ viewport: { width: 900, height: 520 }, offline: true });
   const page = await ctx.newPage();
-  const requests = [], failed = [], pageErrors = [], consoleErrors = [];
+  const requests = [], failed = [], pageErrors = [], consoleErrors = [], crashes = [];
   page.on('request', r => requests.push(r.url()));
   page.on('requestfailed', r => failed.push(r.url() + ' :: ' + (r.failure() && r.failure().errorText)));
   page.on('pageerror', e => pageErrors.push(String(e && e.stack || e)));
   page.on('console', m => { if (m.type() === 'error') consoleErrors.push(m.text().slice(0, 200)); });
+  page.on('crash', () => crashes.push('renderer crashed'));
 
   await page.goto(fileUrl, { waitUntil: 'load', timeout: 120000 });
 
@@ -86,16 +88,26 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
     } catch (e) { return { ok: false, err: String(e).slice(0, 100) }; }
   });
   let scene = { ok: false };
-  for (let i = 0; i < 40; i++) {          // up to ~60s for the new game / intro to render
-    scene = await lit();
-    if (scene.ok) break;
-    const box = await page.locator('canvas').first().boundingBox();
-    if (box && i % 5 === 2) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-    await page.waitForTimeout(1500);
+  for (let i = 0; i < 30 && !crashes.length; i++) {   // up to ~60s for the new game / intro to render
+    try {
+      scene = await lit();
+      if (scene.ok) break;
+      if (i % 5 === 2) {
+        const box = await page.locator('canvas').first().boundingBox({ timeout: 3000 });
+        if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      }
+    } catch (e) {
+      if (crashes.length) break;
+      scene = { ok: false, err: String(e).slice(0, 140) };
+    }
+    await page.waitForTimeout(2000);
   }
   console.log('new-game render state:', JSON.stringify(scene));
-  const playText = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 300));
-  console.log('after entering game text:', playText);
+  if (!crashes.length) {
+    const playText = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 300)).catch(() => '(unavailable)');
+    console.log('after entering game text:', playText);
+  }
+  check(!crashes.length, 'browser renderer stays alive through new-game startup (' + (crashes.join('; ') || 'no crash') + ')');
 
   // --- Step 4: canvas renders actual scene pixels (not blank / black)
   const render = await page.evaluate(() => {

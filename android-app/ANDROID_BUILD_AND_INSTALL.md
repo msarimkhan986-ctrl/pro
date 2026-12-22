@@ -4,13 +4,15 @@ This folder is a complete Android Studio project that wraps your verified game
 file (`Komal-5.6.html`) in an offline Android WebView app.
 
 > **Status (honest):** the Android project source in this folder is complete and
-> was statically checked (asset hash, XML, manifest permissions). The APK itself
-> has **not** been compiled or installed on an Android device in the AppJet
-> workspace, because native Android builds, Android SDK installation and device
-> tests are not supported there. Build it three ways below: on your PC with
-> Android Studio (Option A), from the command line (Option B), or — without
-> installing anything — on GitHub Actions (Option C), which compiles the APK on
-> GitHub's runner and attaches it as a downloadable artifact. Android Studio's
+> was statically checked (asset hash, XML, manifest permissions). The APK **has
+> now been compiled successfully** by the repository's GitHub Actions workflow
+> (run 51063512276, artifact `Komal-Horror-5.6-debug-apk`), and its packaging was
+> verified there: zero permissions (no INTERNET), valid signature, and the game
+> inside the APK identical to the verified backup. It has **not** been installed
+> on an Android device from the AppJet workspace, so on-device runtime behavior
+> is still to be confirmed with the checklist in section 5. Download the built
+> APK from Option C below, or rebuild it with Android Studio (Option A) or the
+> command line (Option B). Android Studio's
 > first sync needs internet to download Gradle and the Android plugin; after
 > that, building is local.
 
@@ -91,6 +93,15 @@ The repository includes `.github/workflows/build-android-apk.yml`. GitHub runs i
 on its own Ubuntu runner with the Android SDK, JDK 17 and Gradle 8.9 and
 produces a self-signed, installable debug APK:
 
+**Ready-built APK:** the latest successful run is
+[run 51063512276](https://github.com/msarimkhan986-ctrl/pro/actions/runs/51063512276).
+Open it and download the artifact **Komal-Horror-5.6-debug-apk** (a ZIP
+containing `app-debug.apk`, about 1.5 MB; sign in to GitHub to download
+artifacts). Artifacts are kept for 30 days — until 2027-01-21 — so rerun the
+workflow to get a fresh copy after that.
+
+To build it yourself:
+
 1. Open the repository on GitHub → **Actions** tab.
 2. Select **Build Komal Horror 5.6 APK (offline WebView)**.
 3. Click **Run workflow** (it also runs automatically on pushes that change
@@ -99,13 +110,13 @@ produces a self-signed, installable debug APK:
    artifact **Komal-Horror-5.6-debug-apk** (a ZIP containing `app-debug.apk`).
 5. Install that `app-debug.apk` using section 4 below.
 
-Before uploading, the workflow itself checks that the bundled game is still the
-exact verified file (SHA-256), that the built APK requests **no permissions**
-(`aapt2 dump badging` — so no INTERNET), and that its signature verifies with
-`apksigner`.
-
-Note: this workflow was added from the AppJet workspace, where it could not be
-executed, so its first real run happens on GitHub.
+The build uses the Android SDK that comes preinstalled on GitHub's
+`ubuntu-latest` runner (platform 35 and build-tools 35.0.0 installed with
+`sdkmanager`), JDK 17 and Gradle 8.9. Before uploading, the workflow itself
+checks that the bundled game is the exact verified file (SHA-256), that the
+built APK requests **no permissions** (`aapt2 dump badging` — so no INTERNET),
+that its signature verifies with `apksigner`, and that the game file extracted
+from the APK hashes to the verified value.
 
 ### Optional: confirm the APK contains your exact game file
 

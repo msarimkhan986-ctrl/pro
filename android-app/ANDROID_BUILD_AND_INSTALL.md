@@ -1,0 +1,162 @@
+# KOMAL HORROR 5.6 — Android build & installation guide
+
+This folder is a complete Android Studio project that wraps your verified game
+file (`Komal-5.6.html`) in an offline Android WebView app.
+
+> **Status (honest):** the Android project source in this folder is complete and
+> was statically checked (asset hash, XML, manifest permissions). The APK itself
+> has **not** been compiled or installed on an Android device in the AppJet
+> workspace, because native Android builds, Android SDK installation and device
+> tests are not supported there. Build it on your PC with Android Studio using the
+> steps below — first sync needs internet to download Gradle and the Android
+> plugin; after that, building is local.
+
+## 1. What the app does
+
+| Item | Detail |
+|---|---|
+| App name | Komal Horror 5.6 |
+| Package / applicationId | `com.komalhorror.game` |
+| Version | 5.6 (versionCode 1) |
+| Min Android | 7.0 (API 24) |
+| Game file | `app/src/main/assets/Komal-5.6.html` — byte-identical copy of the verified backup (`SHA-256 3017b12e07364ec165a27526224970b17fe70cf789ea9c196f9a6cdd01d634de`) |
+| Permissions | **None**. No `INTERNET` permission is declared. |
+| UI | Fullscreen WebView with hardware acceleration |
+
+Everything the game needs is inline in the single HTML file: three.js 3D
+renderer, textures, fonts, eSpeak NG voice engine (WebAssembly) and synthesized
+audio. The WebView only loads `file:///android_asset/Komal-5.6.html`; any
+navigation to a non-asset URL is blocked in code (`shouldOverrideUrlLoading`).
+Because the app requests no network permission, Android itself prevents any
+network access even if a remote URL were somehow requested.
+
+WebView features enabled in `MainActivity.java` for the game:
+
+- JavaScript + `localStorage` (Game IDs, saves, options persist between launches)
+- Hardware-accelerated WebGL (3D scene)
+- `setMediaPlaybackRequiresUserGesture(false)` (ambient audio starts reliably)
+- Real Android dialogs for `confirm()` / `prompt()` / `alert()` (the game uses
+  `confirm()` when deleting a Game ID; stock WebViews silently cancel these)
+- No reload on rotation (`configChanges`) and fullscreen immersive mode
+
+## 2. Requirements
+
+1. **Android Studio** (latest stable) on Windows, macOS or Linux. It includes
+   JDK 17 and the Android SDK needed for compileSdk 35.
+2. First Gradle sync needs **internet on your PC** (downloads Gradle 8.9 /
+   Android Gradle Plugin 8.7.3). If Android Studio offers to upgrade the AGP
+   version, accept it.
+3. **Phone:** Android 7.0 or newer with a GPU. Keep **Android System WebView**
+   (or Chrome, on older Android) updated from the Play Store — WebAssembly and
+   WebGL are required for the voice engine and 3D rendering.
+
+## 3. Build the APK
+
+### Option A — Android Studio (recommended)
+
+1. File → **Open…** → select the `android-app` folder in this repository.
+2. Wait for Gradle sync to finish (first run downloads the toolchain).
+3. Menu **Build → Build App Bundle(s) / APK(s) → Build APK(s)**.
+4. Click **locate** in the notification, or open:
+   `android-app/app/build/outputs/apk/debug/app-debug.apk`
+5. That file is the installable APK.
+
+### Option B — command line
+
+```bash
+cd android-app
+gradle wrapper --gradle-version 8.9    # one time (or let Android Studio create it)
+./gradlew assembleDebug
+# → app/build/outputs/apk/debug/app-debug.apk
+```
+
+A release-signed-for-sideload build can be made with:
+
+```bash
+./gradlew assembleRelease
+# → app/build/outputs/apk/release/app-release.apk
+```
+
+`release` currently reuses the debug keystore so the APK installs on your phone
+without extra setup. For a Play Store upload, create your own keystore
+(`keytool -genkeypair -keystore komal-release.jks -alias komal -keyalg RSA -keysize 2048 -validity 10000`)
+and add a `signingConfigs.release` block in `app/build.gradle`.
+
+### Optional: confirm the APK contains your exact game file
+
+```bash
+unzip -l app/build/outputs/apk/debug/app-debug.apk | grep Komal-5.6.html
+unzip -p app/build/outputs/apk/debug/app-debug.apk assets/Komal-5.6.html | sha256sum
+```
+
+The hash must equal `3017b12e07364ec165a27526224970b17fe70cf789ea9c196f9a6cdd01d634de`.
+
+## 4. Install on the phone
+
+**Via USB (adb):**
+
+1. Phone → Settings → About phone → tap **Build number** 7 times to enable
+   Developer options.
+2. Enable **USB debugging**, connect USB, accept the prompt on the phone.
+3. `adb install -r android-app/app/build/outputs/apk/debug/app-debug.apk`
+
+**Without a computer:** copy `app-debug.apk` to the phone (USB cable, SD card
+or any file transfer), tap it in the file manager, and allow
+**Install unknown apps** for that file manager when prompted.
+
+## 5. Prove offline operation on the device
+
+1. Turn on **Airplane mode** (and disable Wi-Fi) before the first launch.
+2. Open **Komal Horror 5.6** from the launcher.
+3. If everything works in airplane mode — title screen, Game ID creation, New
+   Game, 3D scene, sound, voice — the game needs no network by construction, and
+   the manifest has no INTERNET permission anyway.
+
+### On-device acceptance checklist (run this after you build)
+
+- [ ] First launch shows the Komal title / "Apni Game ID banao" screen
+- [ ] Tapping the name box opens the keyboard; typing a name and pressing
+      "ID banao" creates the Game ID and opens the main menu
+- [ ] "Nayi game shuru karo" starts the game and the 3D scene renders
+      (night, rain, Raunaq Mahal) — not a black screen
+- [ ] Mission 1 text appears in the HUD and controls respond
+- [ ] Rain/ambience is audible (turn volume up)
+- [ ] Komal's greeting / dialogue is spoken by the eSpeak voice engine
+- [ ] Closing the app and reopening it keeps the Game ID (localStorage works)
+- [ ] Rotating the phone does not reload the game
+- [ ] Deleting a Game ID shows the confirmation dialog
+- [ ] Everything above works in Airplane mode
+
+## 6. Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| Black screen or no 3D | Update **Android System WebView** (and Chrome) in Play Store; WebGL needs a reasonably new Chromium WebView. Check `adb logcat -s KomalHorror` for `console:` lines. |
+| No voice, other sounds fine | Old WebView without WebAssembly. Update Android System WebView. |
+| Keyboard does not appear on the ID field | Tap directly on the input box; the activity uses `adjustResize`. |
+| App reloads when rotating | Make sure the APK was built from this project's `MainActivity` (it sets `configChanges` so rotation keeps state). |
+| `adb install` fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | Uninstall the old copy of the app first (`adb uninstall com.komalhorror.game`), then install again. |
+| Gradle sync fails on first open | Ensure internet on the PC during first sync; check Android Studio → SDK Manager has Android 15 (API 35) / latest build tools. |
+
+## 7. Project layout
+
+```
+android-app/
+├── settings.gradle / build.gradle / gradle.properties
+├── ANDROID_BUILD_AND_INSTALL.md        (this file)
+└── app/
+    ├── build.gradle
+    └── src/main/
+        ├── AndroidManifest.xml          (zero permissions)
+        ├── assets/Komal-5.6.html        (verified game file, byte-identical)
+        ├── java/com/komalhorror/game/MainActivity.java
+        └── res/
+            ├── drawable/ic_launcher_foreground.xml
+            ├── mipmap-anydpi-v26/ic_launcher.xml
+            ├── mipmap-*/ic_launcher.png (48…192 px launcher icons)
+            └── values/{strings,colors,styles}.xml
+```
+
+Your original files (`Komal-5.6.html` in the repository root and everything in
+`backups/komal-horror-5.6-source/`) were not modified — the Android app uses a
+byte-identical copy.

@@ -41,42 +41,59 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
   page.on('console', m => { if (m.type() === 'error') consoleErrors.push(m.text().slice(0, 200)); });
 
   await page.goto(fileUrl, { waitUntil: 'load', timeout: 120000 });
-  await page.waitForTimeout(4000);
 
-  // --- Step 1: first-run Game ID screen -> create an ID
-  const lgMake = page.locator('#lgMake');
+  // The intro splash (#load, z-index 60) stays up while the game decodes its embedded
+  // assets, so wait until the real login screen or the main menu has the "on" class.
+  await page.waitForSelector('#login.on, #menu.on', { state: 'attached', timeout: 120000 });
+  await page.waitForTimeout(600);
+  console.log('screen after splash:', await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 120)));
+
+  // --- Step 1: first-run Game ID screen -> create an ID (letters only, 2-14 chars)
   const bNew = page.locator('#bNew');
-  let mode = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 120));
-  console.log('start screen text:', mode);
-
-  if (await lgMake.isVisible().catch(() => false)) {
-    await page.locator('#lgName').fill('VerifyTester');
-    await lgMake.click();
-    console.log('action: created Game ID "VerifyTester"');
-  } else if (await page.locator('#lgAdd').isVisible().catch(() => false)) {
-    await page.locator('#lgAdd').click();
+  if (await page.evaluate(() => document.querySelector('#login').classList.contains('on'))) {
+    if (await page.locator('#lgAdd').isVisible().catch(() => false)) {
+      await page.locator('#lgAdd').click(); // "add ID" link when other IDs already exist
+    }
     await page.locator('#lgName').fill('VerifyTester');
     await page.locator('#lgMake').click();
-    console.log('action: added new Game ID "VerifyTester"');
+    console.log('action: created Game ID "VerifyTester"');
   }
-  await page.waitForTimeout(2500);
 
-  // --- Step 2: main menu should now offer "Nayi game shuru karo" (#bNew)
-  const menuVisible = await bNew.isVisible().catch(() => false);
+  // --- Step 2: main menu should appear after the 1.4s login message
+  const menuShown = await page.waitForSelector('#menu.on', { state: 'attached', timeout: 30000 }).then(() => true).catch(() => false);
+  const menuVisible = menuShown && await bNew.isVisible().catch(() => false);
   check(menuVisible, 'main menu visible after Game ID creation (#bNew)');
-  const menuText = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 200));
-  console.log('after login text:', menuText);
+  if (!menuVisible) {
+    console.log('login state:', JSON.stringify(await page.evaluate(() => ({ err: document.querySelector('#lgErr').textContent, msg: document.querySelector('#lgMsg').textContent }))));
+  }
 
-  // --- Step 3: start a new game and let it load
+  // --- Step 3: start a new game and poll until the 3D scene draws real pixels
   if (menuVisible) {
     await bNew.click();
     console.log('action: clicked New game (#bNew)');
   }
-  await page.waitForTimeout(12000);
-  // enter gameplay (pointer-lock / start overlay) by clicking centre of canvas
-  const box = await page.locator('canvas').first().boundingBox();
-  if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.waitForTimeout(6000);
+  const lit = () => page.evaluate(() => {
+    const c = [...document.querySelectorAll('canvas')].find(x => x.clientWidth > 200 && x.width > 0);
+    if (!c) return { ok: false };
+    try {
+      const t = document.createElement('canvas'); t.width = 48; t.height = 48;
+      const x = t.getContext('2d', { willReadFrequently: true });
+      x.drawImage(c, 0, 0, 48, 48);
+      const d = x.getImageData(0, 0, 48, 48).data;
+      let lit = 0, sum = 0;
+      for (let i = 0; i < d.length; i += 4) { const l = d[i] + d[i + 1] + d[i + 2]; sum += l; if (l > 30) lit++; }
+      return { ok: lit >= 48 * 48 * 0.03, w: c.width, h: c.height, avg: Math.round(sum / (48 * 48 * 3)), litPct: Math.round(100 * lit / (48 * 48)), mode: window.__G && window.__G.mode };
+    } catch (e) { return { ok: false, err: String(e).slice(0, 100) }; }
+  });
+  let scene = { ok: false };
+  for (let i = 0; i < 40; i++) {          // up to ~60s for the new game / intro to render
+    scene = await lit();
+    if (scene.ok) break;
+    const box = await page.locator('canvas').first().boundingBox();
+    if (box && i % 5 === 2) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForTimeout(1500);
+  }
+  console.log('new-game render state:', JSON.stringify(scene));
   const playText = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 300));
   console.log('after entering game text:', playText);
 

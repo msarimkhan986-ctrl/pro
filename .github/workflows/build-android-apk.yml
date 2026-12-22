@@ -4,6 +4,9 @@ name: Build Komal Horror 5.6 APK (offline WebView)
 # GitHub's Android runner and attaches it as a downloadable artifact.
 # Trigger manually from the Actions tab (Run workflow) or automatically by
 # pushing a change under android-app/.
+#
+# The Android SDK, platform 35 and build-tools 35.0.0 come from the
+# ubuntu-latest runner image itself (no third-party SDK setup action needed).
 
 on:
   workflow_dispatch:
@@ -15,27 +18,52 @@ on:
 permissions:
   contents: read
 
+env:
+  GAME_SHA256: "3017b12e07364ec165a27526224970b17fe70cf789ea9c196f9a6cdd01d634de"
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android platform 35 and build-tools
+      - name: Locate Android SDK and install platform 35 + build-tools 35.0.0
         run: |
-          yes | sdkmanager --licenses > /dev/null
-          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "Android SDK directory: $SDK"
+          if [ ! -d "$SDK" ]; then
+            echo "::error::Android SDK directory not found at '$SDK' on the runner"
+            exit 1
+          fi
+          ls "$SDK" || true
+          SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager || true)"
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager not found in '$SDK/cmdline-tools/latest/bin' or on PATH"
+            exit 1
+          fi
+          echo "sdkmanager: $SDKMANAGER"
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          set -o pipefail
+          if ! "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "platform-tools"; then
+            echo "::error::sdkmanager failed to install platforms;android-35 / build-tools;35.0.0 / platform-tools"
+            exit 1
+          fi
+          echo "SDK_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "SDK component check:"
+          ls "$SDK/platforms" "$SDK/build-tools" || true
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
@@ -45,18 +73,30 @@ jobs:
       - name: Verify bundled game file is byte-identical to the verified backup
         working-directory: android-app
         run: |
-          echo "3017b12e07364ec165a27526224970b17fe70cf789ea9c196f9a6cdd01d634de  app/src/main/assets/Komal-5.6.html" | sha256sum -c -
+          set -euo pipefail
+          echo "$GAME_SHA256  app/src/main/assets/Komal-5.6.html" | sha256sum -c -
 
       - name: Build debug APK (self-signed, installable on device)
         working-directory: android-app
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          set -euo pipefail
+          if ! gradle assembleDebug --no-daemon --stacktrace --console=plain > /tmp/gradle-build.log 2>&1; then
+            tail -n 80 /tmp/gradle-build.log
+            DETAIL="$(grep -E 'FAILURE|What went wrong|> |Caused by:|error:|Could not|Exception' /tmp/gradle-build.log | tail -n 6 | tr '\n' '|' | cut -c1-900)"
+            echo "::error::Gradle build failed. Key lines: $DETAIL"
+            exit 1
+          fi
+          tail -n 15 /tmp/gradle-build.log
+          ls -l app/build/outputs/apk/debug/
 
       - name: Verify APK is offline-safe (no INTERNET permission), signed, and embeds the exact game
         run: |
           set -euo pipefail
           APK=android-app/app/build/outputs/apk/debug/app-debug.apk
           test -f "$APK"
-          BT="$ANDROID_HOME/build-tools/35.0.0"
+          SDK="${SDK_HOME:-${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}}"
+          BT="$(ls -d "$SDK"/build-tools/35.* | sort | tail -n 1)"
+          echo "build-tools: $BT"
           BADGING="$("$BT/aapt2" dump badging "$APK")"
           echo "$BADGING" | head -n 8
           if echo "$BADGING" | grep -q "uses-permission"; then
@@ -65,11 +105,17 @@ jobs:
             exit 1
           fi
           echo "OK: APK requests no permissions (no INTERNET)"
-          "$BT/apksigner" verify --verbose "$APK"
+          if ! "$BT/apksigner" verify --verbose "$APK"; then
+            echo "::error::APK signature verification failed"
+            exit 1
+          fi
           echo "OK: APK signature valid"
           APK_GAME_HASH="$(unzip -p "$APK" assets/Komal-5.6.html | sha256sum | cut -d' ' -f1)"
           echo "APK embedded game SHA-256: $APK_GAME_HASH"
-          test "$APK_GAME_HASH" = "3017b12e07364ec165a27526224970b17fe70cf789ea9c196f9a6cdd01d634de"
+          if [ "$APK_GAME_HASH" != "$GAME_SHA256" ]; then
+            echo "::error::Game file inside APK differs from the verified backup ($APK_GAME_HASH)"
+            exit 1
+          fi
           echo "OK: APK embeds the exact verified game file"
 
       - name: Upload APK artifact

@@ -25,6 +25,10 @@ jobs:
   build-apk:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # "contents: write" is needed only so the last step can publish the verified
+    # APK as a GitHub Release asset (direct download link, no GitHub login needed).
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -125,3 +129,44 @@ jobs:
           path: android-app/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish APK as GitHub Release asset (direct download, no sign-in)
+        if: ${{ github.ref == 'refs/heads/appjet' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          APK=android-app/app/build/outputs/apk/debug/app-debug.apk
+          test -f "$APK"
+          TAG="komal-horror-5.6-apk"
+          ASSET="Komal-Horror-5.6-debug.apk"
+          cp "$APK" "$ASSET"
+          NOTES_FILE="$(mktemp)"
+          cat > "$NOTES_FILE" <<EOF
+          Offline Android APK for KOMAL HORROR 5.6, built automatically by GitHub Actions
+          from the verified game file.
+
+          - Game file SHA-256: 3017b12e07364ec165a27526224970b17fe70cf789ea9c196f9a6cdd01d634de
+          - Permissions requested: none (no INTERNET permission -> fully offline)
+          - Signed with the Android debug keystore (self-signed; for sideloading, not Play Store)
+          - Verified before publishing: aapt2 reports zero uses-permission, apksigner verify passes,
+            and the game file extracted from the APK matches the SHA-256 above.
+
+          Install: copy to the phone and open the APK (allow "Install unknown apps" for the
+          file manager), or run: adb install -r $ASSET
+          Requires Android 7.0 (API 24) or newer. See android-app/ANDROID_BUILD_AND_INSTALL.md.
+
+          On-device runtime behavior has not been tested by the build; use the checklist in
+          section 5 of ANDROID_BUILD_AND_INSTALL.md.
+          EOF
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" --clobber
+            echo "Updated existing release '$TAG' with fresh $ASSET"
+          else
+            gh release create "$TAG" "$ASSET" \
+              --title "KOMAL HORROR 5.6 - offline Android APK (debug, self-signed)" \
+              --notes-file "$NOTES_FILE"
+            echo "Created release '$TAG'"
+          fi
+          echo "Direct download: https://github.com/$GH_REPO/releases/download/$TAG/$ASSET"

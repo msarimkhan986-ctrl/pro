@@ -7,9 +7,12 @@ file (`Komal-5.6.html`) in an offline Android WebView app.
 > was statically checked (asset hash, XML, manifest permissions). The APK itself
 > has **not** been compiled or installed on an Android device in the AppJet
 > workspace, because native Android builds, Android SDK installation and device
-> tests are not supported there. Build it on your PC with Android Studio using the
-> steps below — first sync needs internet to download Gradle and the Android
-> plugin; after that, building is local.
+> tests are not supported there. Build it three ways below: on your PC with
+> Android Studio (Option A), from the command line (Option B), or — without
+> installing anything — on GitHub Actions (Option C), which compiles the APK on
+> GitHub's runner and attaches it as a downloadable artifact. Android Studio's
+> first sync needs internet to download Gradle and the Android plugin; after
+> that, building is local.
 
 ## 1. What the app does
 
@@ -81,6 +84,28 @@ A release-signed-for-sideload build can be made with:
 without extra setup. For a Play Store upload, create your own keystore
 (`keytool -genkeypair -keystore komal-release.jks -alias komal -keyalg RSA -keysize 2048 -validity 10000`)
 and add a `signingConfigs.release` block in `app/build.gradle`.
+
+### Option C — GitHub Actions cloud build (no Android Studio needed)
+
+The repository includes `.github/workflows/build-android-apk.yml`. GitHub runs it
+on its own Ubuntu runner with the Android SDK, JDK 17 and Gradle 8.9 and
+produces a self-signed, installable debug APK:
+
+1. Open the repository on GitHub → **Actions** tab.
+2. Select **Build Komal Horror 5.6 APK (offline WebView)**.
+3. Click **Run workflow** (it also runs automatically on pushes that change
+   `android-app/`).
+4. When the run finishes (about 2–4 minutes), open the run and download the
+   artifact **Komal-Horror-5.6-debug-apk** (a ZIP containing `app-debug.apk`).
+5. Install that `app-debug.apk` using section 4 below.
+
+Before uploading, the workflow itself checks that the bundled game is still the
+exact verified file (SHA-256), that the built APK requests **no permissions**
+(`aapt2 dump badging` — so no INTERNET), and that its signature verifies with
+`apksigner`.
+
+Note: this workflow was added from the AppJet workspace, where it could not be
+executed, so its first real run happens on GitHub.
 
 ### Optional: confirm the APK contains your exact game file
 

@@ -76,65 +76,67 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
     await bNew.click();
     console.log('action: clicked New game (#bNew)');
   }
-  const lit = () => page.evaluate(() => {
-    const c = [...document.querySelectorAll('canvas')].find(x => x.clientWidth > 200 && x.width > 0);
-    if (!c) return { ok: false };
+  // Wait until the new game actually enters play mode (the intro / letter sequence runs first)
+  const state = () => page.evaluate(() => ({
+    mode: window.__G && window.__G.mode, hud: document.querySelector('#hud').classList.contains('on')
+  }));
+  let scene = { mode: null };
+  for (let i = 0; i < 30 && !crashes.length; i++) {   // up to ~60s for intro -> play
     try {
-      const t = document.createElement('canvas'); t.width = 48; t.height = 48;
-      const x = t.getContext('2d', { willReadFrequently: true });
-      x.drawImage(c, 0, 0, 48, 48);
-      const d = x.getImageData(0, 0, 48, 48).data;
-      let lit = 0, sum = 0;
-      for (let i = 0; i < d.length; i += 4) { const l = d[i] + d[i + 1] + d[i + 2]; sum += l; if (l > 30) lit++; }
-      return { ok: lit >= 48 * 48 * 0.03, w: c.width, h: c.height, avg: Math.round(sum / (48 * 48 * 3)), litPct: Math.round(100 * lit / (48 * 48)), mode: window.__G && window.__G.mode };
-    } catch (e) { return { ok: false, err: String(e).slice(0, 100) }; }
-  });
-  let scene = { ok: false };
-  for (let i = 0; i < 30 && !crashes.length; i++) {   // up to ~60s for the new game / intro to render
-    try {
-      scene = await lit();
-      if (scene.ok) break;
+      scene = await state();
+      if (scene.mode === 'play') break;
       if (i % 5 === 2) {
         const box = await page.locator('canvas').first().boundingBox({ timeout: 3000 });
         if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
       }
     } catch (e) {
       if (crashes.length) break;
-      scene = { ok: false, err: String(e).slice(0, 140) };
+      scene = { err: String(e).slice(0, 140) };
     }
     await page.waitForTimeout(2000);
   }
-  console.log('new-game render state:', JSON.stringify(scene));
+  console.log('new-game state:', JSON.stringify(scene));
   if (!crashes.length) {
     const playText = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 300)).catch(() => '(unavailable)');
     console.log('after entering game text:', playText);
   }
+  check(scene.mode === 'play', 'new game reaches play mode offline');
+
   // --- Step 4: canvas renders actual scene pixels (not blank / black)
-  // If the sandbox's software-GL renderer dies when the 3D scene boots, report it as
-  // UNVERIFIED (environment limitation) instead of aborting the remaining checks.
-  if (crashes.length || scene.ok === false) {
-    console.log('UNVERIFIED 3D canvas pixel render: ' + (crashes.length ? 'headless renderer crashed during new-game startup (software GL limit of this sandbox)' : 'canvas stayed black (' + JSON.stringify(scene) + ')'));
-  }
-  const render = crashes.length ? null : await page.evaluate(() => {
-    const cs = [...document.querySelectorAll('canvas')].filter(c => c.clientWidth > 200 && c.width > 0);
-    return cs.map(c => {
+  // The WebGL drawing buffer is not preserved after compositing, so pixels are read from a
+  // real screenshot of the canvas region (HUD text layers hidden) instead of drawImage(canvas).
+  // If the sandbox's software-GL renderer dies when the 3D scene boots, report UNVERIFIED.
+  const { execFileSync } = require('child_process');
+  const SAMPLER = [
+    'import sys, json',
+    'from PIL import Image',
+    'im = Image.open(sys.argv[1]).convert("RGB")',
+    'w, h = im.size',
+    'px = list(im.resize((48, 48)).getdata())',
+    'lit = sum(1 for r, g, b in px if r + g + b > 30)',
+    'avg = round(sum(r + g + b for r, g, b in px) / (len(px) * 3))',
+    'print(json.dumps({"w": w, "h": h, "avg": avg, "litPct": round(100 * lit / len(px))}))',
+  ].join('\n');
+  if (crashes.length) {
+    console.log('UNVERIFIED 3D canvas pixel render: headless renderer crashed during new-game startup (software GL limit of this sandbox)');
+  } else {
+    await page.evaluate(() => {
+      for (const id of ['hud', 'tut']) { const el = document.querySelector('#' + id); if (el) el.style.visibility = 'hidden'; }
+    }).catch(() => {});
+    const box = await page.locator('canvas').first().boundingBox({ timeout: 3000 }).catch(() => null);
+    const shotPath = path.join(require('os').tmpdir(), 'komal-offline-frame.png');
+    let render = null;
+    for (let i = 0; i < 10; i++) {
       try {
-        const t = document.createElement('canvas'); t.width = 48; t.height = 48;
-        const x = t.getContext('2d', { willReadFrequently: true });
-        x.drawImage(c, 0, 0, 48, 48);
-        const d = x.getImageData(0, 0, 48, 48).data;
-        let sum = 0, lit = 0;
-        for (let i = 0; i < d.length; i += 4) {
-          const l = d[i] + d[i + 1] + d[i + 2];
-          sum += l; if (l > 30) lit++;
-        }
-        return { w: c.width, h: c.height, cw: c.clientWidth, avg: Math.round(sum / (48 * 48 * 3)), litPct: Math.round(100 * lit / (48 * 48)) };
-      } catch (e) { return { err: String(e).slice(0, 120) }; }
-    });
-  });
-  if (render) {
+        const shot = await page.screenshot(box ? { clip: box } : {});
+        fs.writeFileSync(shotPath, shot);
+        render = JSON.parse(execFileSync('python3', ['-c', SAMPLER, shotPath], { encoding: 'utf8' }));
+      } catch (e) { render = { err: String(e).slice(0, 140) }; break; }
+      if (render.litPct >= 3 && render.avg > 3) break;
+      await page.waitForTimeout(1500);
+    }
     console.log('canvas render:', JSON.stringify(render));
-    const drawn = render.some(r => r.litPct >= 3 && r.avg > 3);
+    const drawn = !!(render && render.litPct >= 3 && render.avg > 3);
     check(drawn, '3D canvas renders non-black scene pixels while offline');
   }
 

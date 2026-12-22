@@ -142,16 +142,24 @@ jobs:
           TAG="komal-horror-5.6-apk"
           ASSET="Komal-Horror-5.6-debug.apk"
           cp "$APK" "$ASSET"
+          APK_SHA="$(sha256sum "$ASSET" | cut -d' ' -f1)"
+          APK_SIZE="$(stat -c %s "$ASSET")"
           NOTES_FILE="$(mktemp)"
           cat > "$NOTES_FILE" <<EOF
           Offline Android APK for KOMAL HORROR 5.6, built automatically by GitHub Actions
           from the verified game file.
 
-          - Game file SHA-256: 3017b12e07364ec165a27526224970b17fe70cf789ea9c196f9a6cdd01d634de
+          - APK file: $ASSET ($APK_SIZE bytes)
+            APK SHA-256: $APK_SHA
+            This is the exact hash of the asset attached below. Every new build re-signs the
+            APK with fresh timestamps, so the APK file hash changes on each rebuild.
+          - Embedded game file: assets/Komal-5.6.html
+            Game SHA-256: 3017b12e07364ec165a27526224970b17fe70cf789ea9c196f9a6cdd01d634de
+            This value never changes; it proves the APK contains your exact verified game file.
           - Permissions requested: none (no INTERNET permission -> fully offline)
           - Signed with the Android debug keystore (self-signed; for sideloading, not Play Store)
           - Verified before publishing: aapt2 reports zero uses-permission, apksigner verify passes,
-            and the game file extracted from the APK matches the SHA-256 above.
+            and the game file extracted from the APK matches the game SHA-256 above.
 
           Install: copy to the phone and open the APK (allow "Install unknown apps" for the
           file manager), or run: adb install -r $ASSET
@@ -162,11 +170,13 @@ jobs:
           EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$ASSET" --clobber
-            echo "Updated existing release '$TAG' with fresh $ASSET"
+            gh release edit "$TAG" --notes-file "$NOTES_FILE"
+            echo "Updated existing release '$TAG' (asset + notes) with fresh $ASSET"
           else
             gh release create "$TAG" "$ASSET" \
               --title "KOMAL HORROR 5.6 - offline Android APK (debug, self-signed)" \
               --notes-file "$NOTES_FILE"
             echo "Created release '$TAG'"
           fi
+          echo "APK SHA-256: $APK_SHA"
           echo "Direct download: https://github.com/$GH_REPO/releases/download/$TAG/$ASSET"

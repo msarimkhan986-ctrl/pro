@@ -10,7 +10,12 @@ file (`Komal-5.6.html`) in an offline Android WebView app.
 > without a GitHub sign-in:
 >
 > **https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/Komal-Horror-5.6-debug.apk**
-> (3,492,214 bytes; SHA-256 `4fea79a4662251d138244715cd380f017527681e42897c0373ec8f1eead5eac9`)
+> (about 3.5 MB). The exact SHA-256 of the current APK file is printed in the
+> release notes on the [release page](https://github.com/msarimkhan986-ctrl/pro/releases/tag/komal-horror-5.6-apk).
+> Every rebuild re-signs the APK with fresh timestamps, so the APK file's own
+> hash changes from build to build; what never changes is the game file inside
+> it: `assets/Komal-5.6.html` SHA-256
+> `3017b12e07364ec165a27526224970b17fe70cf789ea9c196f9a6cdd01d634de`.
 >
 > Build run [51073056678](https://github.com/msarimkhan986-ctrl/pro/actions/runs/51073056678)
 > passed every packaging check: zero permissions (no INTERNET), valid signature
@@ -104,7 +109,11 @@ produces a self-signed, installable debug APK:
 
 **Ready-built APK — direct download (no GitHub sign-in needed):**
 [**Komal-Horror-5.6-debug.apk**](https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/Komal-Horror-5.6-debug.apk)
-· 3,492,214 bytes · SHA-256 `4fea79a4662251d138244715cd380f017527681e42897c0373ec8f1eead5eac9`.
+· about 3.5 MB · the APK file's own SHA-256 is printed in the release notes on
+the [release page](https://github.com/msarimkhan986-ctrl/pro/releases/tag/komal-horror-5.6-apk)
+(it changes on every rebuild because Android re-signs each build). The value to
+verify is the embedded game file `assets/Komal-5.6.html` =
+`3017b12e07364ec165a27526224970b17fe70cf789ea9c196f9a6cdd01d634de`.
 The workflow publishes this file automatically on every successful build as
 the asset of release tag `komal-horror-5.6-apk`
 ([release page](https://github.com/msarimkhan986-ctrl/pro/releases/tag/komal-horror-5.6-apk)).
@@ -132,8 +141,9 @@ built APK requests **no permissions** (`aapt2 dump badging` — so no INTERNET),
 that its signature verifies with `apksigner`, and that the game file extracted
 from the APK hashes to the verified value. The final step then attaches the
 `app-debug.apk` to the GitHub Release tagged `komal-horror-5.6-apk`, replacing
-the previous asset (`gh release upload --clobber`), so the direct download link
-above always points at the newest verified build.
+the previous asset (`gh release upload --clobber`) and rewriting the release
+notes with the fresh APK SHA-256 (`gh release edit --notes-file`), so the
+direct download link above always points at the newest verified build.
 
 ### Optional: confirm the APK contains your exact game file
 

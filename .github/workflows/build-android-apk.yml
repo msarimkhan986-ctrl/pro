@@ -126,8 +126,7 @@ jobs:
           ls -l buildscript-gradle.lockfile gradle.lockfile 2>/dev/null || true
           test -s buildscript-gradle.lockfile
 
-      - name: Check Gradle verification metadata is complete and stable
-        continue-on-error: true
+      - name: Check Gradle verification metadata and lockfile are complete and stable
         working-directory: android-app
         run: |
           set -euo pipefail

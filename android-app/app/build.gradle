@@ -2,6 +2,10 @@
 // resolution rules in android-app/build.gradle cover the whole Android plugin graph.
 apply plugin: 'com.android.application'
 
+dependencyLocking {
+    lockAllConfigurations()
+}
+
 android {
     namespace 'com.komalhorror.game'
     compileSdk 35

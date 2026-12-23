@@ -170,7 +170,7 @@ class CDP {
     if (!this.listeners.has(method)) this.listeners.set(method, []);
     this.listeners.get(method).push(fn);
   }
-  send(method, params = {}, timeoutMs = 60000) {
+  send(method, params = {}, timeoutMs = 30000) {
     if (this.closed) return Promise.reject(new Error('CDP socket is already closed; cannot send ' + method));
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
@@ -296,7 +296,7 @@ async function main() {
         process.exit(124);
       });
     }
-    const hardTimeoutMs = Number(process.env.AUDIT_TIMEOUT_MS || 1200000);
+    const hardTimeoutMs = Number(process.env.AUDIT_TIMEOUT_MS || 900000);
     setTimeout(() => {
       try { console.log('WATCHDOG: audit exceeded ' + hardTimeoutMs + 'ms; aborting with partial report'); } catch (e) {}
       writeReport();
@@ -511,8 +511,14 @@ async function main() {
     const r = await rectOf('canvas');
     if (r) await tapAt(r.x, r.y);
   };
+  let cdpFails = 0;
   for (let i = 0; i < 240 && !crashes.length; i++) {
-    st = await state().catch(() => ({}));
+    try { st = await state(); cdpFails = 0; }
+    catch (e) {
+      st = {}; cdpFails += 1;
+      console.log('T5 state eval failed (' + cdpFails + '/3): ' + String(e).slice(0, 160));
+      if (cdp.closed || cdpFails >= 3) break;
+    }
     if (st.mode && modesSeen[modesSeen.length - 1] !== st.mode) modesSeen.push(st.mode);
     if (st.mode === 'play') break;
     try {
@@ -552,7 +558,8 @@ async function main() {
     // animation loop advancing (SwiftShader can be slow; wait for 0.4s of game time)
     const timeA = await cdp.evaluate('(window.__G || {}).time');
     let timeB = timeA, waited = 0;
-    for (let i = 0; i < 30 && !(typeof timeA === 'number' && timeB - timeA > 0.4); i++) {
+    const animStart = Date.now();
+    for (let i = 0; i < 30 && !(typeof timeA === 'number' && timeB - timeA > 0.4) && (Date.now() - animStart) < 45000; i++) {
       await sleep(700); waited += 700;
       timeB = await cdp.evaluate('(window.__G || {}).time').catch(() => timeB);
     }

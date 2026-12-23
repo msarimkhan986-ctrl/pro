@@ -90,7 +90,20 @@ jobs:
         run: |
           set -euo pipefail
           rm -f gradle/verification-metadata.xml
-          if ! gradle --write-verification-metadata sha256 assembleDebug --no-daemon --stacktrace --console=plain > /tmp/gradle-build.log 2>&1; then
+          SUCCESS=0
+          for attempt in 1 2 3; do
+            if gradle --write-verification-metadata sha256 assembleDebug --no-daemon --stacktrace --console=plain > /tmp/gradle-build.log 2>&1; then
+              SUCCESS=1
+              break
+            fi
+            if grep -qE 'Too Many Requests|status code 429' /tmp/gradle-build.log && [ "$attempt" -lt 3 ]; then
+              echo "Transient Maven Central 429 on attempt $attempt; retrying in 20s"
+              sleep 20
+              continue
+            fi
+            break
+          done
+          if [ "$SUCCESS" != "1" ]; then
             tail -n 80 /tmp/gradle-build.log
             DETAIL="$(grep -E 'FAILURE|What went wrong|> |Caused by:|error:|Could not|Exception' /tmp/gradle-build.log | tail -n 6 | tr '\n' '|' | cut -c1-900)"
             echo "::error::Gradle build failed. Key lines: $DETAIL"
@@ -156,7 +169,7 @@ jobs:
           }
           EOF
           cd "$RUNNER_TEMP/lockgen/android-app"
-          if gradle --init-script "$RUNNER_TEMP/lock-init.gradle" assembleDebug --write-locks --dependency-verification=off --no-daemon --stacktrace --console=plain > "$LOG" 2>&1; then
+          if gradle --init-script "$RUNNER_TEMP/lock-init.gradle" assembleDebug --write-locks --offline --dependency-verification=off --no-daemon --stacktrace --console=plain > "$LOG" 2>&1; then
             find . -maxdepth 3 \( -name 'gradle.lockfile' -o -name 'buildscript-gradle.lockfile' \) -type f -print
             for f in $(find . -maxdepth 2 -name 'buildscript-gradle.lockfile' -type f); do cp "$f" "$OUT/buildscript-gradle.lockfile"; done
             if [ -f gradle.lockfile ]; then cp gradle.lockfile "$OUT/gradle.lockfile"; fi

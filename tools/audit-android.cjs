@@ -1122,11 +1122,13 @@ async function main() {
     // Reload the WebView page in place and Continue from the saved slot. This
     // verifies real Android WebView localStorage persistence and a fresh game
     // boot without launching a second software-rendered emulator.
-    const preReload = await cdp.evaluate("(() => { const raw = localStorage.getItem('aakhri-saans-save'); return { len: raw ? raw.length : 0, stored: !!raw }; })()", true, 15000);
+    const preReload = await cdp.evaluate("(() => { const raw = localStorage.getItem('aakhri-saans-save-1'); return { len: raw ? raw.length : 0, stored: !!raw }; })()", true, 15000);
+    await cdp.evaluate("window.__auditPreReload = Date.now()", true, 10000);
     console.log('save persisted before reload: ' + JSON.stringify(preReload));
     await cdp.send('Page.reload', { ignoreCache: true }, 10000);
-    await sleep(2000);
-    await waitExpr(cdp, "document.readyState === 'complete' && !!(document.querySelector('#login.on, #menu.on'))", 120000, 30000);
+    await sleep(1500);
+    const reloadReady = await waitExpr(cdp, "(() => !window.__auditPreReload && document.readyState === 'complete' && !!(document.querySelector('#login.on, #menu.on')))()", 180000, 15000);
+    if (!reloadReady) throw new Error('WebView reload did not reach login/menu screen');
     const rr2 = await resumeSaved(cdp);
     const dPos = dPosOf(rr2.st);
     t8Reload = !!(preReload.stored && preReload.len === saveRaw.length && rr2.contInfo.visible && rr2.st.mode === 'play' && dPos !== null && dPos < 2.5);

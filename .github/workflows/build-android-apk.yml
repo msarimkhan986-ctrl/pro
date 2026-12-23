@@ -99,6 +99,14 @@ jobs:
           tail -n 15 /tmp/gradle-build.log
           ls -l app/build/outputs/apk/debug/
 
+      - name: Export Gradle buildscript classpath dependency report (diagnostic)
+        working-directory: android-app
+        run: |
+          set -euo pipefail
+          gradle buildEnvironment --no-daemon --console=plain > build-environment.txt 2>&1
+          echo "Wrote build-environment.txt ($(wc -l < build-environment.txt) lines)"
+          grep -E 'netty-handler|guava|protobuf-java|commons-io' build-environment.txt | head -n 60 || true
+
       - name: Check Gradle verification metadata is complete and stable
         # Temporary bootstrap: the regenerated metadata is downloaded from the
         # release asset and committed, then this strict diff check is restored.
@@ -204,6 +212,10 @@ jobs:
           test -s "$META"
           cp "$META" gradle-verification-metadata.xml
           gh release upload "$TAG" gradle-verification-metadata.xml --clobber
+          if [ -f android-app/build-environment.txt ]; then
+            cp android-app/build-environment.txt gradle-build-environment.txt
+            gh release upload "$TAG" gradle-build-environment.txt --clobber
+          fi
           echo "Published dependency metadata: https://github.com/$GH_REPO/releases/download/$TAG/gradle-verification-metadata.xml"
           echo "APK SHA-256: $APK_SHA"
           echo "Direct download: https://github.com/$GH_REPO/releases/download/$TAG/$ASSET"

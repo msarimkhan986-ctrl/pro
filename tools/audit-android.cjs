@@ -708,21 +708,37 @@ async function main() {
   console.log('stage=3 connecting to WebView devtools at ' + new Date().toISOString());
   let pid = launched.pid;
   let wsUrl = null;
-  for (let i = 0; i < 60 && !wsUrl; i++) {
-    await sleep(1000);
-    pid = adb(['shell', 'pidof', PKG], { allowFail: true }).trim().split(/\s+/)[0] || '';
-    if (!pid) continue;
-    const socketName = 'webview_devtools_remote_' + pid;
-    const sockets = adb(['shell', 'cat', '/proc/net/unix'], { allowFail: true });
-    if (!sockets.includes(socketName)) continue;
-    adb(['forward', 'tcp:9222', 'localabstract:' + socketName], { allowFail: true });
-    try {
-      const res = await fetchJson('http://127.0.0.1:9222/json/list');
-      const target = res.find((t) => t.url && t.url.includes(GAME_URL_PART)) || res.find((t) => t.type === 'page');
-      if (target && target.webSocketDebuggerUrl) wsUrl = target.webSocketDebuggerUrl;
-    } catch (e) { /* retry */ }
+  const findWebViewTarget = async (maxSeconds) => {
+    let lastState = 'no pid';
+    for (let i = 0; i < maxSeconds && !wsUrl; i++) {
+      await sleep(1000);
+      pid = adb(['shell', 'pidof', PKG], { allowFail: true }).trim().split(/\s+/)[0] || '';
+      if (!pid) { lastState = 'app process exited'; continue; }
+      const socketName = 'webview_devtools_remote_' + pid;
+      const sockets = adb(['shell', 'cat', '/proc/net/unix'], { allowFail: true });
+      if (!sockets.includes(socketName)) { lastState = `no ${socketName} socket`; continue; }
+      adb(['forward', 'tcp:9222', 'localabstract:' + socketName], { allowFail: true });
+      try {
+        const res = await fetchJson('http://127.0.0.1:9222/json/list');
+        const target = res.find((t) => t.url && t.url.includes(GAME_URL_PART)) || res.find((t) => t.type === 'page');
+        if (target && target.webSocketDebuggerUrl) wsUrl = target.webSocketDebuggerUrl;
+        else lastState = 'devtools list has no page target';
+      } catch (e) { lastState = 'devtools endpoint not ready'; }
+    }
+    return lastState;
+  };
+  let lastState = await findWebViewTarget(90);
+  if (!wsUrl) {
+    console.log('WebView devtools not ready after 90s (' + lastState + '); restarting app once');
+    adb(['shell', 'am', 'force-stop', PKG], { allowFail: true });
+    await sleep(2000);
+    adb(['shell', 'pm', 'clear', PKG], { allowFail: true });
+    launched = await launchApp();
+    pid = launched.pid;
+    console.log('relaunched app pid=' + pid);
+    lastState = await findWebViewTarget(90);
   }
-  if (!wsUrl) throw new Error('WebView devtools target not found (is the APK debuggable and running?)');
+  if (!wsUrl) throw new Error('WebView devtools target not found after retry (' + lastState + '; is the APK debuggable and running?)');
   console.log('connected to WebView target:', wsUrl);
 
   const requests = [], failed = [], pageErrors = [], consoleErrors = [], consoleWarnings = [], crashes = [];

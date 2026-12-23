@@ -267,7 +267,11 @@ jobs:
           EMULATOR="$SDK/emulator/emulator"
           AVDMANAGER="$SDK/cmdline-tools/latest/bin/avdmanager"
           if [ ! -x "$AVDMANAGER" ]; then AVDMANAGER="$(command -v avdmanager || true)"; fi
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-home"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME"
           export PATH="$SDK/platform-tools:$SDK/emulator:$PATH"
+          log "ANDROID env: HOME=${HOME:-} ANDROID_USER_HOME=$ANDROID_USER_HOME ANDROID_AVD_HOME=$ANDROID_AVD_HOME ANDROID_HOME=${ANDROID_HOME:-} ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-}"
 
           IMAGE="system-images;android-34;google_apis;x86_64"
           if [ ! -x "$EMULATOR" ] || [ ! -d "$SDK/system-images/android-34/google_apis/x86_64" ] || [ ! -x "$SDK/platform-tools/adb" ]; then
@@ -279,15 +283,24 @@ jobs:
           log "adb=$ADB emulator=$EMULATOR avdmanager=$AVDMANAGER"
 
           "$EMULATOR" -accel-check 2>&1 | tee -a "$DIAG" || true
+          rm -rf "$ANDROID_AVD_HOME/komal_api34.avd" "$ANDROID_AVD_HOME/komal_api34.ini" 2>/dev/null || true
           echo "no" | "$AVDMANAGER" create avd --force --name komal_api34 --package "$IMAGE" --device pixel_5 >> "$DIAG" 2>&1
           if [ $? -ne 0 ] || [ -z "$AVDMANAGER" ]; then
             log "AVD creation failed (avdmanager='$AVDMANAGER')"
             cp "$DIAG" ANDROID_EMULATOR_AUDIT.txt
             exit 2
           fi
-          log "AVD komal_api34 created"
+          log "AVD komal_api34 created in $ANDROID_AVD_HOME"
+          ls -la "$ANDROID_AVD_HOME" 2>&1 | tee -a "$DIAG" || true
+          if [ ! -f "$ANDROID_AVD_HOME/komal_api34.ini" ]; then
+            log "AVD ini not found at $ANDROID_AVD_HOME/komal_api34.ini after creation"
+            cp "$DIAG" ANDROID_EMULATOR_AUDIT.txt
+            exit 2
+          fi
+          log "emulator -list-avds:"
+          "$EMULATOR" -list-avds 2>&1 | tee -a "$DIAG" || true
 
-          nohup "$EMULATOR" -avd komal_api34 -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -no-audio -camera-back none > emulator-launch.log 2>&1 &
+          nohup env ANDROID_USER_HOME="$ANDROID_USER_HOME" ANDROID_AVD_HOME="$ANDROID_AVD_HOME" "$EMULATOR" -avd komal_api34 -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -no-audio -camera-back none > emulator-launch.log 2>&1 &
           EMU_PID=$!
           cleanup() {
             "$ADB" emu kill >/dev/null 2>&1 || true

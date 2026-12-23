@@ -22,7 +22,7 @@ const zlib = require('zlib');
 const http = require('http');
 const net = require('net');
 const crypto = require('crypto');
-const { execFileSync, spawnSync } = require('child_process');
+const { execFileSync, spawnSync, spawn } = require('child_process');
 
 const PKG = 'com.komalhorror.game';
 const ACTIVITY = PKG + '/.MainActivity';
@@ -121,6 +121,78 @@ function restartLogHint() {
   if (!parts.length) return 'LOGCAT_UNAVAILABLE: ' + (main.startsWith('LOGCAT_UNAVAILABLE') ? main : 'empty');
   const hits = parts.join('\n').split('\n').filter((l) => /komalhorror|lowmemorykiller|lmkd|kill(ed|ing)?|FATAL EXCEPTION|AndroidRuntime|chromium|WebView|renderer|crash|died|Process com\.komal/i.test(l));
   return (hits.length ? hits : parts.join('\n').split('\n')).slice(-40).join(' | ').slice(0, 3000);
+}
+
+async function rebootEmulatorFreshBoot() {
+  console.log('cold reboot: stopping emulator via adb emu kill at ' + new Date().toISOString());
+  adb(['shell', 'am', 'force-stop', PKG], { allowFail: true, timeout: 20000 });
+  adb(['shell', 'sync'], { allowFail: true, timeout: 20000 });
+  adb(['emu', 'kill'], { allowFail: true, timeout: 20000 });
+  const stopEnd = Date.now() + 30000;
+  while (Date.now() < stopEnd) {
+    if (!/emulator-\d+\s+\S/.test(adbDeviceList())) break;
+    await sleep(1000);
+  }
+  // Wait for QEMU to release the AVD and its host memory before booting again.
+  for (let i = 0; i < 30; i++) {
+    const ps = spawnSync('pgrep', ['-f', 'qemu-system.*komal_api34'], { timeout: 5000 });
+    if (ps.status !== 0) break;
+    await sleep(1000);
+  }
+  const still = spawnSync('pgrep', ['-f', 'qemu-system.*komal_api34'], { timeout: 5000 });
+  if (still.status === 0) {
+    console.log('cold reboot: old emulator still present, forcing it to exit');
+    spawnSync('pkill', ['-9', '-f', 'qemu-system.*komal_api34'], { timeout: 5000 });
+    await sleep(2000);
+  }
+  spawnSync('adb', ['kill-server'], { timeout: 10000 });
+  await sleep(1500);
+
+  const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || '/usr/local/lib/android/sdk';
+  const sdkEmulator = path.join(sdk, 'emulator', 'emulator');
+  const emulator = fs.existsSync(sdkEmulator) ? sdkEmulator : 'emulator';
+  const logPath = 'emulator-restart.log';
+  const logFd = fs.openSync(logPath, 'a');
+  console.log('cold reboot: starting fresh emulator ' + emulator + ' at ' + new Date().toISOString());
+  const child = spawn(emulator, [
+    '-avd', 'komal_api34', '-no-window', '-gpu', 'swiftshader_indirect',
+    '-no-snapshot', '-no-boot-anim', '-no-audio', '-camera-back', 'none',
+    '-memory', '3072', '-cores', '2',
+  ], { detached: true, stdio: ['ignore', logFd, logFd], env: process.env });
+  let spawnErr = null;
+  child.on('error', (e) => { spawnErr = e; });
+  child.unref();
+  console.log('cold reboot: fresh emulator pid=' + child.pid);
+  spawnSync('adb', ['start-server'], { timeout: 30000 });
+
+  const bootStart = Date.now();
+  let booted = false;
+  while (Date.now() - bootStart < 180000) {
+    if (spawnErr) throw new Error('fresh emulator spawn error: ' + spawnErr.message);
+    if (child.exitCode !== null) throw new Error('fresh emulator exited early with code ' + child.exitCode);
+    if (/emulator-\d+\s+device/.test(adbDeviceList())) {
+      const b = adb(['shell', 'getprop', 'sys.boot_completed'], { allowFail: true, timeout: 10000 }).trim();
+      if (b === '1') { booted = true; break; }
+    }
+    await sleep(2000);
+  }
+  if (!booted) throw new Error('fresh emulator did not boot within 180s; devices=' + JSON.stringify(adbDeviceList().trim()));
+  console.log('cold reboot: Android boot completed in ' + Math.round((Date.now() - bootStart) / 1000) + 's, devices=' + adbDeviceList().trim().replace(/\n/g, ' | '));
+
+  for (let i = 0; i < 30; i++) {
+    const anim = adb(['shell', 'getprop', 'init.svc.bootanim'], { allowFail: true, timeout: 10000 }).trim();
+    if (anim === 'stopped' || anim === '') break;
+    await sleep(1000);
+  }
+  adb(['shell', 'settings', 'put', 'global', 'window_animation_scale', '0'], { allowFail: true });
+  adb(['shell', 'settings', 'put', 'global', 'transition_animation_scale', '0'], { allowFail: true });
+  adb(['shell', 'settings', 'put', 'global', 'animator_duration_scale', '0'], { allowFail: true });
+  adb(['shell', 'svc', 'power', 'stayon', 'true'], { allowFail: true });
+  adb(['shell', 'input', 'keyevent', 'KEYCODE_WAKEUP'], { allowFail: true });
+  adb(['shell', 'wm', 'dismiss-keyguard'], { allowFail: true });
+  adb(['shell', 'am', 'start', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.HOME'], { allowFail: true });
+  adb(['shell', 'echo "_ --enable-unsafe-swiftshader --use-angle=swiftshader --ignore-gpu-blocklist --enable-webgl --disable-gpu-sandbox --autoplay-policy=no-user-gesture-required" > /data/local/tmp/webview-command-line && chmod 644 /data/local/tmp/webview-command-line'], { allowFail: true });
+  await sleep(4000);
 }
 
 // ---------- pure-Node PNG decoder (adb screencap output) ----------
@@ -1043,18 +1115,16 @@ async function main() {
       rec(8, 'Save/load round trip', 'FAIL',
         `saveStored=${!!saveRaw} size=${saveRaw ? saveRaw.length : 0} pauseVisible=${pauseVisible} (load checks skipped because no save object was written)`);
     } else {
-    // Full app restart (fresh process/WebView), then Continue from the saved slot.
-    // A single fresh-process restart is the strongest persistence check and avoids
-    // piling extra software-rendered WebGL page loads onto the CI emulator.
+    // Full Android cold reboot, then relaunch the installed app and Continue from
+    // the saved slot. Rebooting into a fresh emulator process avoids piling a third
+    // software-rendered WebGL page load onto the same CI emulator instance.
     cdp.close();
-    adb(['shell', 'am', 'force-stop', PKG], { allowFail: true, timeout: 20000 });
-    await sleep(2000);
-    if (!ensureAdb(45000)) throw new Error('adb device unavailable after force-stop: ' + adbDeviceList().trim());
+    await rebootEmulatorFreshBoot();
     launched = await launchApp();
-    console.log('app restarted pid=' + launched.pid);
-    console.log('devices after restart: ' + adbDeviceList().trim().replace(/\n/g, ' | '));
+    console.log('app relaunched after cold reboot pid=' + launched.pid);
+    console.log('devices after cold reboot: ' + adbDeviceList().trim().replace(/\n/g, ' | '));
     const memAfter = adb(['shell', 'cat', '/proc/meminfo'], { allowFail: true, timeout: 15000 });
-    console.log('memory after restart: ' + memAfter.replace(/\r/g, '').split('\n').slice(0, 3).join(' | '));
+    console.log('memory after cold reboot: ' + memAfter.replace(/\r/g, '').split('\n').slice(0, 3).join(' | '));
     let wsUrl2 = null;
     for (let i = 0; i < 45 && !wsUrl2; i++) {
       await sleep(1000);
@@ -1073,8 +1143,11 @@ async function main() {
     if (!wsUrl2) throw new Error('WebView devtools target not found after restart');
     const cdp2 = new CDP(wsUrl2);
     await cdp2.ready;
+    attachListeners(cdp2);
     await cdp2.send('Runtime.enable', {}, 10000);
     await cdp2.send('Page.enable', {}, 10000);
+    await cdp2.send('Log.enable', {}, 10000).catch(() => {});
+    await cdp2.send('Network.enable', {}, 10000).catch(() => {});
     const waitFor2 = async (expr, timeoutMs) => {
       const end = Date.now() + timeoutMs;
       while (Date.now() < end) {
@@ -1092,7 +1165,7 @@ async function main() {
     const dPos = dPosOf(rr2.st);
     t8Restart = !!(rr2.contInfo.visible && rr2.st.mode === 'play' && dPos !== null && dPos < 2.5);
     t8 = t8Restart;
-    rec(8, 'Save persists across full app restart; Continue restores position', t8Restart ? 'PASS' : 'FAIL',
+    rec(8, 'Save persists across Android cold reboot; Continue restores position', t8Restart ? 'PASS' : 'FAIL',
       `saveStored=${!!saveRaw} size=${saveRaw.length} loginOn=${rr2.loginOn} continueVisible=${rr2.contInfo.visible} modeAfter=${rr2.st.mode} posLoaded=${JSON.stringify(rr2.st.pos)} dPos=${dPos}`);
     cdp2.close();
     }

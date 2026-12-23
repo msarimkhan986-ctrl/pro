@@ -1,5 +1,31 @@
 // Top-level Gradle build file for Komal Horror 5.6 (Android WebView wrapper).
 // Android Studio will offer to run a Gradle sync using its bundled JDK 17+.
-plugins {
-    id 'com.android.application' version '8.7.3' apply false
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.7.3'
+    }
+    configurations.classpath {
+        resolutionStrategy {
+            eachDependency { details ->
+                if (details.requested.group == 'io.netty') {
+                    details.useVersion '4.1.137.Final'
+                }
+                if (details.requested.group == 'org.bouncycastle') {
+                    details.useVersion '1.85'
+                }
+                if (details.requested.group == 'com.google.guava' && details.requested.name == 'guava') {
+                    details.useVersion '33.7.2-android'
+                }
+            }
+            force 'com.google.protobuf:protobuf-java:3.25.5'
+            force 'commons-io:commons-io:2.14.0'
+            force 'org.apache.commons:commons-compress:1.26.0'
+            force 'org.bitbucket.b_c:jose4j:0.9.6'
+            force 'org.jdom:jdom2:2.0.6.1'
+        }
+    }
 }

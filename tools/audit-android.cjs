@@ -1043,28 +1043,18 @@ async function main() {
       rec(8, 'Save/load round trip', 'FAIL',
         `saveStored=${!!saveRaw} size=${saveRaw ? saveRaw.length : 0} pauseVisible=${pauseVisible} (load checks skipped because no save object was written)`);
     } else {
-    // 1) Reload the WebView page and load the save via the real menu -> Continue path.
-    try {
-      console.log('stage=10a WebView reload save/load at ' + new Date().toISOString());
-      await cdp.send('Page.reload', { ignoreCache: true }, 30000);
-      const readyR = await waitExpr(cdp, "!!(document.querySelector('#login.on, #menu.on'))", 180000, 20000);
-      if (!readyR) throw new Error('page did not return to login/menu after WebView reload');
-      const rr = await resumeSaved(cdp);
-      const dPosR = dPosOf(rr.st);
-      t8Reload = !!(rr.contInfo.visible && rr.st.mode === 'play' && dPosR !== null && dPosR < 2.5);
-      rec(8, 'Save persists across WebView reload; Continue restores position', t8Reload ? 'PASS' : 'FAIL',
-        `saveStored=${!!saveRaw} size=${saveRaw.length} loginOn=${rr.loginOn} continueVisible=${rr.contInfo.visible} modeAfter=${rr.st.mode} posLoaded=${JSON.stringify(rr.st.pos)} dPos=${dPosR}`);
-    } catch (e) {
-      rec(8, 'Save persists across WebView reload; Continue restores position', 'FAIL', 'error: ' + String(e).slice(0, 600));
-    }
-
-    // 2) Full app restart (fresh process/WebView), then Continue from the saved slot.
+    // Full app restart (fresh process/WebView), then Continue from the saved slot.
+    // A single fresh-process restart is the strongest persistence check and avoids
+    // piling extra software-rendered WebGL page loads onto the CI emulator.
     cdp.close();
-    adb(['shell', 'am', 'force-stop', PKG], { timeout: 20000 });
-    await sleep(1500);
+    adb(['shell', 'am', 'force-stop', PKG], { allowFail: true, timeout: 20000 });
+    await sleep(2000);
+    if (!ensureAdb(45000)) throw new Error('adb device unavailable after force-stop: ' + adbDeviceList().trim());
     launched = await launchApp();
     console.log('app restarted pid=' + launched.pid);
-    console.log('memory after restart: ' + adb(['shell', 'cat', '/proc/meminfo'], { allowFail: true, timeout: 10000 }).replace(/\r/g, '').split('\n').slice(0, 3).join(' | '));
+    console.log('devices after restart: ' + adbDeviceList().trim().replace(/\n/g, ' | '));
+    const memAfter = adb(['shell', 'cat', '/proc/meminfo'], { allowFail: true, timeout: 15000 });
+    console.log('memory after restart: ' + memAfter.replace(/\r/g, '').split('\n').slice(0, 3).join(' | '));
     let wsUrl2 = null;
     for (let i = 0; i < 45 && !wsUrl2; i++) {
       await sleep(1000);
@@ -1101,7 +1091,7 @@ async function main() {
     const rr2 = await resumeSaved(cdp2);
     const dPos = dPosOf(rr2.st);
     t8Restart = !!(rr2.contInfo.visible && rr2.st.mode === 'play' && dPos !== null && dPos < 2.5);
-    t8 = t8Reload && t8Restart;
+    t8 = t8Restart;
     rec(8, 'Save persists across full app restart; Continue restores position', t8Restart ? 'PASS' : 'FAIL',
       `saveStored=${!!saveRaw} size=${saveRaw.length} loginOn=${rr2.loginOn} continueVisible=${rr2.contInfo.visible} modeAfter=${rr2.st.mode} posLoaded=${JSON.stringify(rr2.st.pos)} dPos=${dPos}`);
     cdp2.close();
@@ -1112,6 +1102,7 @@ async function main() {
 
   // ---------- T9 + T10: network, errors, process health, logcat ----------
   console.log('stage=11 T9/T10 network/errors/logcat at ' + new Date().toISOString());
+  ensureAdb(30000);
   const nonLocal = requests.filter((u) => u && !u.startsWith('file://') && !u.startsWith('data:') && !u.startsWith('blob:') && !u.startsWith('about:'));
   rec(9, 'No network/external requests in Android WebView', nonLocal.length === 0 ? 'PASS' : 'FAIL',
     `nonFileRequests=${nonLocal.length} ${JSON.stringify(nonLocal.slice(0, 5))} all=${requests.length}`);

@@ -958,8 +958,10 @@ async function main() {
           window.__auditTouch.bound = true;
           for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) {
             addEventListener(type, (ev) => {
+              const tgt = (ev.target && ev.target.id) || (ev.target && ev.target.tagName) || '';
               window.__auditTouch[type === 'touchstart' ? 'starts' : type === 'touchmove' ? 'moves' : 'ends']++;
-              window.__auditTouch.last = { type, target: (ev.target && ev.target.id) || (ev.target && ev.target.tagName) || '', touches: ev.changedTouches ? ev.changedTouches.length : 0, tc: document.body.classList.contains('tc') };
+              if (type === 'touchstart') window.__auditTouch.startTarget = tgt;
+              window.__auditTouch.last = { type, target: tgt, touches: ev.changedTouches ? ev.changedTouches.length : 0, tc: document.body.classList.contains('tc') };
             }, { capture: true, passive: true });
           }
         }
@@ -968,7 +970,13 @@ async function main() {
       const r = await rectOf('canvas');
       if (!r) throw new Error('canvas rect missing');
       const layout = await cdp.evaluate("({w: innerWidth, h: innerHeight, tc: document.body.classList.contains('tc'), coarse: matchMedia('(pointer: coarse)').matches})");
-      const x0 = r.x + r.w * 0.5, y0 = r.y + r.h * 0.55;
+      // rectOf returns the element centre in x/y plus size (w,h), NOT the top-left corner.
+      // Convert the centre back to edges and clamp to the viewport so CDP dispatches inside the canvas.
+      const canvasLeft = r.x - r.w / 2, canvasTop = r.y - r.h / 2;
+      const visLeft = Math.max(0, canvasLeft), visTop = Math.max(0, canvasTop);
+      const visRight = Math.min(layout.w, canvasLeft + r.w), visBottom = Math.min(layout.h, canvasTop + r.h);
+      if (visRight - visLeft < 40 || visBottom - visTop < 40) throw new Error('canvas not visible in viewport');
+      const x0 = visLeft + (visRight - visLeft) * 0.5, y0 = visTop + (visBottom - visTop) * 0.55;
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y: y0, id: 1 }] });
       await sleep(50);
       for (let i = 1; i <= 8; i++) {
@@ -983,7 +991,7 @@ async function main() {
         if (typeof yaw0 === 'number' && typeof yaw1 === 'number' && Math.abs(yaw1 - yaw0) > 1e-4) break;
       }
       const touchInfo = await cdp.evaluate('window.__auditTouch');
-      console.log('touch layout/events:', JSON.stringify({ layout, start: { x: x0, y: y0 }, rect: r, touchInfo }));
+      console.log('touch layout/events:', JSON.stringify({ layout, canvasCenterRect: r, touchZone: { left: visLeft, top: visTop, right: visRight, bottom: visBottom }, start: { x: x0, y: y0 }, touchInfo }));
       console.log('yaw before/after touch drag:', yaw0, yaw1);
       if (typeof yaw0 === 'number' && typeof yaw1 === 'number' && Math.abs(yaw1 - yaw0) > 1e-4) {
         rec(6, 'Touch camera drag rotates the player view', 'PASS', `yaw ${yaw0.toFixed(3)} -> ${yaw1.toFixed(3)}`);

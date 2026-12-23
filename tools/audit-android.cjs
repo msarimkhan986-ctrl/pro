@@ -1029,7 +1029,7 @@ async function main() {
   const pid2 = adb(['shell', 'pidof', PKG], { allowFail: true }).trim();
   rec(10, 'App process still alive after full audit', pid2 ? 'PASS' : 'FAIL', 'pid=' + (pid2 || 'none'));
 
-  const logcat = adb(['logcat', '-d', '-v', 'brief'], { allowFail: true, timeout: 30000 });
+  const logcat = adb(['logcat', '-d', '-v', 'brief'], { allowFail: true, timeout: 20000 });
   const fatal = logcat.split('\n').filter((l) => /FATAL EXCEPTION|AndroidRuntime|E KomalHorror|Web resource error|chromium.*(FATAL|Renderer process crashed)|SIGSEGV|WebView.*(crash|FATAL)/i.test(l));
   rec(10, 'No fatal/crash entries in logcat', fatal.length === 0 ? 'PASS' : 'FAIL', `fatalLines=${fatal.length} ${JSON.stringify(fatal.slice(0, 4).map((l) => l.slice(0, 160)))}`);
 

@@ -797,26 +797,27 @@ async function main() {
   const waitFor = async (fnExpr, timeoutMs, label) => {
     const end = Date.now() + timeoutMs;
     while (Date.now() < end) {
-      const v = await cdp.evaluate(fnExpr).catch(() => false);
+      const budget = Math.max(1000, Math.min(30000, end - Date.now()));
+      const v = await cdp.evaluate(fnExpr, true, budget).catch(() => false);
       if (v) return v;
-      await sleep(1000);
+      await sleep(700);
     }
     throw new Error('timeout waiting for ' + (label || fnExpr));
   };
-  await waitFor("!!(document.querySelector('#login.on, #menu.on'))", 240000, 'login/menu screen');
-  await sleep(800);
+  await waitFor("!!(document.querySelector('#login.on, #menu.on')) && !!((window.__G || {}).ready)", 240000, 'login/menu screen');
+  await sleep(1500);
   console.log('loaded in', Date.now() - t0, 'ms');
   console.log('stage=5 login/menu screen ready at ' + new Date().toISOString());
 
-  const rectOf = async (sel) => cdp.evaluate(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return null; const r = el.getBoundingClientRect(); if (!r.width || !r.height) return null; return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height }; })()`);
+  const rectOf = async (sel, timeoutMs = 30000) => cdp.evaluate(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return null; const r = el.getBoundingClientRect(); if (!r.width || !r.height) return null; return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height }; })()`, true, timeoutMs);
   // Real CDP input (counts as a user gesture inside the WebView, like a tap).
   const tapAt = async (x, y) => {
     await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
     await sleep(60);
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
   };
-  const tap = async (sel) => {
-    const r = await rectOf(sel);
+  const tap = async (sel, timeoutMs = 30000) => {
+    const r = await rectOf(sel, timeoutMs);
     if (!r) throw new Error('element not visible for tap: ' + sel);
     await tapAt(r.x, r.y);
   };
@@ -835,26 +836,38 @@ async function main() {
   // ---------- T4: Game ID creation ----------
   console.log('stage=6 T4 Game ID at ' + new Date().toISOString());
   let t4 = false;
+  // SwiftShader WebView can pause briefly while first interacting after boot.
+  // Give T4 UI steps a defensive budget and log the exact failing step.
+  const T4_TIMEOUT = 90000;
+  let t4Step = 'inspect login screen';
   try {
-    const loginOn = await cdp.evaluate("document.querySelector('#login').classList.contains('on')");
+    const t4Eval = (expr) => cdp.evaluate(expr, true, T4_TIMEOUT);
+    const loginOn = await t4Eval("document.querySelector('#login').classList.contains('on')");
     if (loginOn) {
-      if (await cdp.evaluate("(() => { const e = document.querySelector('#lgAdd'); return !!(e && e.offsetParent !== null); })()")) await tap('#lgAdd');
-      await tap('#lgName');
-      await cdp.send('Input.insertText', { text: 'AuditBot' });
-      const typed = await cdp.evaluate("document.querySelector('#lgName').value");
-      if (!typed) await cdp.evaluate("(() => { const e = document.querySelector('#lgName'); e.value = 'AuditBot'; e.dispatchEvent(new Event('input', { bubbles: true })); })()");
-      await tap('#lgMake');
+      t4Step = 'show add form';
+      if (await t4Eval("(() => { const e = document.querySelector('#lgAdd'); return !!(e && e.offsetParent !== null); })()")) await tap('#lgAdd', T4_TIMEOUT);
+      t4Step = 'focus name input';
+      await tap('#lgName', T4_TIMEOUT);
+      t4Step = 'type name';
+      await cdp.send('Input.insertText', { text: 'AuditBot' }, T4_TIMEOUT);
+      const typed = await t4Eval("document.querySelector('#lgName').value");
+      if (!typed) await t4Eval("(() => { const e = document.querySelector('#lgName'); e.value = 'AuditBot'; e.dispatchEvent(new Event('input', { bubbles: true })); })()");
+      t4Step = 'create game id';
+      await tap('#lgMake', T4_TIMEOUT);
     }
-    const menuShown = await waitFor("!!document.querySelector('#menu.on')", 45000, 'main menu').then(() => true).catch(() => false);
-    const bNewVisible = menuShown && await cdp.evaluate("(() => { const e = document.querySelector('#bNew'); return !!(e && e.offsetParent !== null); })()");
-    const storage = await cdp.evaluate("Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)]))");
+    t4Step = 'wait main menu';
+    const menuShown = await waitFor("!!document.querySelector('#menu.on')", 90000, 'main menu').then(() => true).catch(() => false);
+    t4Step = 'check main menu';
+    const bNewVisible = menuShown && await t4Eval("(() => { const e = document.querySelector('#bNew'); return !!(e && e.offsetParent !== null); })()");
+    t4Step = 'read localStorage';
+    const storage = await t4Eval("Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)]))");
     const idsKey = Object.keys(storage).find((k) => /ids/.test(k));
     // The game normalises the display name (capitalise first letter only).
     t4 = !!(loginOn && menuShown && bNewVisible && idsKey && /auditbot/i.test(storage[idsKey]));
     rec(4, 'Game ID creation persists ID and opens main menu', t4 ? 'PASS' : 'FAIL',
       `loginOn=${loginOn} menu=${menuShown} bNewVisible=${bNewVisible} idsKey=${idsKey} ids=${idsKey ? String(storage[idsKey]).slice(0, 120) : 'none'}`);
   } catch (e) {
-    rec(4, 'Game ID creation persists ID and opens main menu', 'FAIL', 'error: ' + String(e).slice(0, 200));
+    rec(4, 'Game ID creation persists ID and opens main menu', 'FAIL', `step=${t4Step} error: ` + String(e).slice(0, 200));
   }
 
   // ---------- T5: New Game ----------

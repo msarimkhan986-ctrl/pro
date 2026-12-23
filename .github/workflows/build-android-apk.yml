@@ -162,14 +162,22 @@ jobs:
           beforeProject { project ->
               project.buildscript.configurations.classpath.resolutionStrategy.activateDependencyLocking()
           }
-          allprojects {
-              configurations.all {
+          allprojects { project ->
+              project.configurations.all {
                   resolutionStrategy.activateDependencyLocking()
+              }
+              if (project.path == ':') {
+                  def anchor = project.configurations.create('rootLockfileAnchor')
+                  anchor.canBeResolved = true
+                  anchor.canBeConsumed = false
+                  project.tasks.register('resolveRootLockfileAnchor') {
+                      doLast { anchor.resolve() }
+                  }
               }
           }
           EOF
           cd "$RUNNER_TEMP/lockgen/android-app"
-          if gradle --init-script "$RUNNER_TEMP/lock-init.gradle" assembleDebug --write-locks --offline --dependency-verification=off --no-daemon --stacktrace --console=plain > "$LOG" 2>&1; then
+          if gradle --init-script "$RUNNER_TEMP/lock-init.gradle" assembleDebug resolveRootLockfileAnchor --write-locks --offline --dependency-verification=off --no-daemon --stacktrace --console=plain > "$LOG" 2>&1; then
             find . -maxdepth 3 \( -name 'gradle.lockfile' -o -name 'buildscript-gradle.lockfile' \) -type f -print
             for f in $(find . -maxdepth 2 -name 'buildscript-gradle.lockfile' -type f); do cp "$f" "$OUT/buildscript-gradle.lockfile"; done
             if [ -f gradle.lockfile ]; then cp gradle.lockfile "$OUT/gradle.lockfile"; fi

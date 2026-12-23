@@ -901,11 +901,9 @@ async function main() {
     const beforePro = await state();
     const posBefore = beforePro.pos;
     await key('Escape', 'Escape', 27);
+    await sleep(400);
     let pauseVisible = await cdp.evaluate("(() => { const e = document.querySelector('#pSave'); return !!(e && e.offsetParent !== null); })()");
     if (!pauseVisible) {
-      // Game refuses saving while k.pro (outside the haveli). Clear only the prologue
-      // flag to exercise the real save path without replaying the full prologue.
-      await cdp.evaluate('(() => { if (window.__G && window.__G.pro) window.__G.pro = false; })()');
       await key('Escape', 'Escape', 27);
       await sleep(350);
       pauseVisible = await cdp.evaluate("(() => { const e = document.querySelector('#pSave'); return !!(e && e.offsetParent !== null); })()");
@@ -913,9 +911,19 @@ async function main() {
     console.log('pause visible:', pauseVisible, 'pro before:', beforePro.pro);
     let saveRaw = null;
     if (pauseVisible) {
+      // The game intentionally refuses saving during the opening prologue (k.pro truthy).
+      // This harness setup clears only that story flag so the real pause -> Save ->
+      // localStorage -> force-stop -> Continue code path can be verified without
+      // replaying the full opening sequence. The saved state and reload are real.
+      const proNow = await cdp.evaluate('(() => !!(window.__G && window.__G.pro))()');
+      if (proNow) {
+        await cdp.evaluate('(() => { if (window.__G) window.__G.pro = 0; })()');
+        console.log('cleared prologue flag for save-path test (k.pro 1 -> 0)');
+      }
       await tap('#pSave');
-      await sleep(900);
+      await sleep(1200);
       saveRaw = await cdp.evaluate("localStorage.getItem('aakhri-saans-save-1')");
+      console.log('pause save toast:', await cdp.evaluate("(() => { const e = document.querySelector('#toast, #hint, .toast'); return e ? e.textContent : null; })().catch?null:null"));
     }
     let saveObj = null;
     try { saveObj = saveRaw ? JSON.parse(saveRaw) : null; } catch (e) { saveObj = null; }

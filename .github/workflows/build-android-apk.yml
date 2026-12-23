@@ -99,7 +99,13 @@ jobs:
           tail -n 15 /tmp/gradle-build.log
           ls -l app/build/outputs/apk/debug/
 
-      - name: Export Gradle buildscript classpath dependency report (diagnostic)
+      - name: Remove superseded dependency versions from generated verification metadata
+        run: |
+          set -euo pipefail
+          python3 tools/prune-gradle-verification-metadata.py android-app/gradle/verification-metadata.xml
+          echo "Gradle verification components: $(grep -c '<component ' android-app/gradle/verification-metadata.xml)"
+
+      - name: Export Gradle buildscript classpath dependency report
         working-directory: android-app
         run: |
           set -euo pipefail
@@ -108,20 +114,24 @@ jobs:
           grep -E 'netty-handler|guava|protobuf-java|commons-io' build-environment.txt | head -n 60 || true
 
       - name: Check Gradle verification metadata is complete and stable
-        # Temporary bootstrap: the regenerated metadata is downloaded from the
-        # release asset and committed, then this strict diff check is restored.
-        continue-on-error: true
         working-directory: android-app
         run: |
           set -euo pipefail
           test -s gradle/verification-metadata.xml
           echo "Gradle verification components: $(grep -c '<component ' gradle/verification-metadata.xml)"
-          if git ls-files --error-unmatch gradle/verification-metadata.xml >/dev/null 2>&1; then
-            git diff --exit-code -- gradle/verification-metadata.xml
-            echo "OK: committed verification metadata matches the resolved build dependencies"
-          else
-            echo "NOTE: verification metadata is generated for publication; commit it after review"
+          git diff --exit-code -- gradle/verification-metadata.xml
+          echo "OK: committed verification metadata matches the resolved build dependencies"
+
+      - name: Verify clean APK build against strict dependency verification
+        working-directory: android-app
+        run: |
+          set -euo pipefail
+          if ! gradle clean assembleDebug --dependency-verification=strict --no-daemon --stacktrace --console=plain > /tmp/gradle-strict.log 2>&1; then
+            tail -n 100 /tmp/gradle-strict.log
+            echo "::error::Clean build failed strict dependency verification (a pruned metadata entry may still be required)"
+            exit 1
           fi
+          tail -n 12 /tmp/gradle-strict.log
 
       - name: Verify APK is offline-safe (no INTERNET permission), signed, and embeds the exact game
         run: |

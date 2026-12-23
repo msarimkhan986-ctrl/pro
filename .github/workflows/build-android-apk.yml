@@ -117,9 +117,13 @@ jobs:
         working-directory: android-app
         run: |
           set -euo pipefail
-          if ! gradle dependencies --write-locks --no-daemon --console=plain > /tmp/gradle-locks.log 2>&1; then
+          # Regenerate from the resolved buildscript classpath rather than
+          # rewriting an already-enforced lockfile in place.
+          rm -f buildscript-gradle.lockfile gradle.lockfile
+          if ! gradle buildEnvironment --write-locks --no-daemon --stacktrace --console=plain > /tmp/gradle-locks.log 2>&1; then
             tail -n 100 /tmp/gradle-locks.log
-            echo "::error::Dependency lockfile generation failed"
+            DETAIL="$(grep -E 'FAILURE|What went wrong|> |Caused by:|error:|Could not|Exception' /tmp/gradle-locks.log | tail -n 6 | tr '\n' '|' | cut -c1-900)"
+            echo "::error::Dependency lockfile generation failed: $DETAIL"
             exit 1
           fi
           tail -n 12 /tmp/gradle-locks.log

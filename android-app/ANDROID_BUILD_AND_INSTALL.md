@@ -154,21 +154,20 @@ unzip -p app/build/outputs/apk/debug/app-debug.apk assets/Komal-5.6.html | sha25
 
 The hash must equal `3017b12e07364ec165a27526224970b17fe70cf789ea9c196f9a6cdd01d634de`.
 
-### Dependency verification and security-scan coverage
+### Dependency verification, lockfiles and security-scan coverage
 
 The Android build pins build-time `org.apache.commons:commons-lang3` to `3.18.0`
-and compiles with Gradle dependency verification enabled. The committed
-`gradle/verification-metadata.xml` records SHA-256 checksums for the resolved
-Gradle/Android build classpath.
+and compiles with Gradle dependency verification and dependency locking enabled.
+The committed `gradle/verification-metadata.xml` records SHA-256 checksums for the
+resolved Gradle/Android build classpath. The committed Gradle lockfiles
+(`buildscript-gradle.lockfile`, `app/gradle.lockfile`, and the root
+`gradle.lockfile`) lock the resolved dependency graph used by the build.
 
-The AppJet workspace dependency scan checked 221 Maven components recorded in
-that verification metadata and reported **0 high/critical findings**, but its
-status is **incomplete**, not clean: it could not resolve a normal dependency
-lockfile for `android-app/build.gradle` or `android-app/app/build.gradle` because
-this web-only workspace cannot execute Gradle to generate project lockfiles.
-The verification metadata is not a substitute for a resolved lockfile or a
-complete source/dependency security audit. Run a Gradle lockfile-based scan in
-an environment with the Android SDK/Gradle available if you need full coverage.
+The AppJet workspace dependency scan (OSV-Scanner) checked 213 Maven components
+with the committed Gradle lockfiles in place and reported **0 findings** (status:
+**passed**). This checks known vulnerabilities in resolved declared dependencies;
+it does not prove absence of unknown vulnerabilities or replace a complete
+source-code security audit.
 
 ## 4. Install on the phone
 

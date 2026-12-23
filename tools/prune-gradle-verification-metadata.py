@@ -17,7 +17,7 @@ STALE = {
     ("com.google.protobuf", "protobuf-java", "3.22.3"): "3.25.5",
     ("commons-io", "commons-io", "2.13.0"): "2.14.0",
 }
-COMPONENT_RE = re.compile(r"(?m)^[ \t]*<component\b[^>]*>.*?</component>\r?\n")
+COMPONENT_RE = re.compile(r"^[ \t]*<component\b[^>]*>.*?</component>\r?\n", re.MULTILINE | re.DOTALL)
 ATTR_RE = re.compile(r'\b(group|name|version)="([^"]*)"')
 
 

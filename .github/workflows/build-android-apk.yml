@@ -128,11 +128,22 @@ jobs:
 
       - name: Check Gradle verification metadata is complete and stable
         working-directory: android-app
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           test -s gradle/verification-metadata.xml
           echo "Gradle verification components: $(grep -c '<component ' gradle/verification-metadata.xml)"
-          git diff --exit-code -- gradle/verification-metadata.xml
+          if ! git diff --exit-code -- gradle/verification-metadata.xml > "$RUNNER_TEMP/verification-metadata.diff"; then
+            echo "Committed verification metadata differs from pruned generated output:"
+            git diff --stat -- gradle/verification-metadata.xml
+            sed -n '1,120p' "$RUNNER_TEMP/verification-metadata.diff"
+            cp gradle/verification-metadata.xml "$RUNNER_TEMP/gradle-verification-metadata-generated.xml"
+            gh release upload komal-horror-5.6-apk "$RUNNER_TEMP/gradle-verification-metadata-generated.xml" "$RUNNER_TEMP/verification-metadata.diff" --clobber || true
+            echo "::error::Committed verification metadata differs from fresh pruned output; download release assets gradle-verification-metadata-generated.xml and verification-metadata.diff to review."
+            exit 1
+          fi
           echo "OK: committed verification metadata matches the resolved build dependencies"
 
       - name: Verify clean APK build against strict dependency verification

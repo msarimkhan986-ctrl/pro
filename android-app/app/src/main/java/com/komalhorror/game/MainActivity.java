@@ -72,6 +72,9 @@ public class MainActivity extends Activity {
         s.setAllowContentAccess(false);
         // Everything is bundled, so never serve stale cached content.
         s.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        // Defense in depth: even if a URL ever tried to reach the network, the
+        // WebView itself refuses network loads (bundled file:// assets still work).
+        s.setBlockNetworkLoads(true);
         s.setSupportZoom(false);
         s.setBuiltInZoomControls(false);
         s.setDisplayZoomControls(false);

@@ -303,10 +303,22 @@ jobs:
             cp "$DIAG" ANDROID_EMULATOR_AUDIT.txt
             exit 2
           fi
+          # The GitHub runner renders WebGL entirely in software (SwiftShader).
+          # A 720x1280 framebuffer with 2 cores keeps repeated WebView page loads
+          # stable under software rendering while still exercising real WebGL.
+          CFG="$ANDROID_AVD_HOME/komal_api34.avd/config.ini"
+          if [ -f "$CFG" ]; then
+            sed -i -E \
+              -e 's/^hw\.lcd\.width=.*/hw.lcd.width=720/' \
+              -e 's/^hw\.lcd\.height=.*/hw.lcd.height=1280/' \
+              -e 's/^hw\.lcd\.density=.*/hw.lcd.density=320/' \
+              -e 's/^hw\.ramSize=.*/hw.ramSize=3072/' "$CFG"
+            grep -E '^hw\.(lcd|ramSize)' "$CFG" | tee -a "$DIAG" || true
+          fi
           log "emulator -list-avds:"
           "$EMULATOR" -list-avds 2>&1 | tee -a "$DIAG" || true
 
-          nohup env ANDROID_USER_HOME="$ANDROID_USER_HOME" ANDROID_AVD_HOME="$ANDROID_AVD_HOME" "$EMULATOR" -avd komal_api34 -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -no-audio -camera-back none -memory 4096 -cores 4 > emulator-launch.log 2>&1 &
+          nohup env ANDROID_USER_HOME="$ANDROID_USER_HOME" ANDROID_AVD_HOME="$ANDROID_AVD_HOME" "$EMULATOR" -avd komal_api34 -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -no-audio -camera-back none -memory 3072 -cores 2 > emulator-launch.log 2>&1 &
           EMU_PID=$!
           cleanup() {
             timeout --signal=KILL 12s "$ADB" emu kill >/dev/null 2>&1 || true
@@ -363,6 +375,13 @@ jobs:
             cat "$DIAG" >> ANDROID_EMULATOR_AUDIT.txt 2>/dev/null || true
           fi
           log "audit report size: $(wc -c < ANDROID_EMULATOR_AUDIT.txt) bytes"
+          if kill -0 "$EMU_PID" 2>/dev/null; then
+            log "Emulator process alive after audit (pid $EMU_PID)"
+          else
+            log "Emulator process NOT alive after audit; tail of emulator-launch.log:"
+            tail -n 120 emulator-launch.log 2>&1 | tee -a "$DIAG" || true
+          fi
+          timeout 15s "$ADB" devices | tee -a "$DIAG" || true
           timeout 25s "$ADB" logcat -d -t 2500 -v brief > ANDROID_EMULATOR_LOGCAT.txt 2>/dev/null || true
           timeout 25s "$ADB" exec-out screencap -p > ANDROID_EMULATOR_FINAL_SCREEN.png 2>/dev/null || true
           exit "$STATUS"

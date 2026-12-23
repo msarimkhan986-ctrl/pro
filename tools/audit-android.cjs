@@ -64,6 +64,31 @@ function adbBin(args, outPath, timeout) {
   if (outPath) fs.writeFileSync(outPath, buf);
   return buf;
 }
+// On long CI runs the adb server can wedge or lose its connection to the
+// emulator while QEMU keeps running. Restarting the adb server and re-waiting
+// for the already-booted device recovers without touching app state.
+function adbDeviceList() {
+  const r = spawnSync('adb', ['devices'], { encoding: 'utf8', timeout: 10000 });
+  return String(r.stdout || '').replace(/\r/g, '');
+}
+function ensureAdb(waitMs = 45000) {
+  if (/emulator-\d+\s+device/.test(adbDeviceList())) return true;
+  console.log('adb device not ready; restarting adb server at ' + new Date().toISOString()
+    + ' devices=' + JSON.stringify(adbDeviceList().trim()));
+  spawnSync('adb', ['kill-server'], { timeout: 10000 });
+  spawnSync('adb', ['start-server'], { timeout: 30000 });
+  const end = Date.now() + waitMs;
+  while (Date.now() < end) {
+    if (/emulator-\d+\s+device/.test(adbDeviceList())) {
+      spawnSync('adb', ['wait-for-device'], { timeout: 15000 });
+      console.log('adb device recovered at ' + new Date().toISOString());
+      return true;
+    }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
+  }
+  console.log('adb recovery failed; devices=' + JSON.stringify(adbDeviceList().trim()));
+  return false;
+}
 // Bounded logcat read: never dump the whole multi-megabyte SwiftShader log buffer.
 function tryLogcat(lines, timeout) {
   try {

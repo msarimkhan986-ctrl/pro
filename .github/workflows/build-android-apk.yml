@@ -100,7 +100,6 @@ jobs:
           ls -l app/build/outputs/apk/debug/
 
       - name: Check Gradle verification metadata is complete and stable
-        continue-on-error: true
         working-directory: android-app
         run: |
           set -euo pipefail

@@ -158,17 +158,41 @@ class CDP {
         for (const fn of list) { try { fn(msg.params); } catch (e) { /* ignore listener errors */ } }
       }
     });
-    this.ws.addEventListener('close', () => { this.closed = true; });
+    this.ws.addEventListener('close', () => {
+      this.closed = true;
+      for (const p of Array.from(this.pending.values())) {
+        try { p.reject(new Error('CDP socket closed before response')); } catch (e) { /* ignore */ }
+      }
+      this.pending.clear();
+    });
   }
   on(method, fn) {
     if (!this.listeners.has(method)) this.listeners.set(method, []);
     this.listeners.get(method).push(fn);
   }
-  send(method, params = {}) {
+  send(method, params = {}, timeoutMs = 60000) {
+    if (this.closed) return Promise.reject(new Error('CDP socket is already closed; cannot send ' + method));
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-      this.ws.send(JSON.stringify({ id, method, params }));
+      // A dead/hung WebView can stop answering CDP frames. Without this timer any
+      // await in the audit would hang until the 60-minute CI job limit, and the
+      // report would never be written because process exit handlers would not run.
+      const timer = setTimeout(() => {
+        if (this.pending.delete(id)) {
+          reject(new Error('CDP timeout after ' + timeoutMs + 'ms waiting for ' + method));
+        }
+      }, timeoutMs);
+      this.pending.set(id, {
+        resolve: (v) => { clearTimeout(timer); resolve(v); },
+        reject: (e) => { clearTimeout(timer); reject(e); },
+      });
+      try {
+        this.ws.send(JSON.stringify({ id, method, params }));
+      } catch (e) {
+        clearTimeout(timer);
+        this.pending.delete(id);
+        reject(e);
+      }
     });
   }
   async evaluate(expr, awaitPromise = true) {
@@ -259,10 +283,25 @@ async function main() {
   if (ARGS.report) {
     const origLog = console.log;
     const lines = [];
-    console.log = (...a) => { const s = a.join(' '); lines.push(s); origLog(s); };
-    process.on('exit', () => {
+    const writeReport = () => {
       try { fs.writeFileSync(ARGS.report, lines.join('\n') + '\n'); } catch (e) {}
-    });
+    };
+    // Persist after every line so a partial report survives SIGKILL/timeout on CI.
+    console.log = (...a) => { const s = a.join(' '); lines.push(s); origLog(s); writeReport(); };
+    process.on('exit', writeReport);
+    for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+      process.on(sig, () => {
+        try { lines.push('INTERRUPTED by ' + sig + ' at ' + new Date().toISOString()); } catch (e) {}
+        writeReport();
+        process.exit(124);
+      });
+    }
+    const hardTimeoutMs = Number(process.env.AUDIT_TIMEOUT_MS || 1200000);
+    setTimeout(() => {
+      try { console.log('WATCHDOG: audit exceeded ' + hardTimeoutMs + 'ms; aborting with partial report'); } catch (e) {}
+      writeReport();
+      process.exit(124);
+    }, hardTimeoutMs);
   }
   console.log('command line: ' + process.argv.slice(2).map((a) => JSON.stringify(a)).join(' '));
   if (!ARGS.apk) throw new Error('no --apk <path> provided; the harness must install the APK under test');
@@ -271,6 +310,7 @@ async function main() {
   const apkSize = fs.statSync(apkPath).size;
   if (apkSize < 100000) throw new Error('APK file is implausibly small (' + apkSize + ' bytes): ' + apkPath);
   console.log('APK under test: ' + apkPath + ' (' + apkSize + ' bytes)');
+  console.log('stage=0 starting device sanity check at ' + new Date().toISOString());
 
   // ---------- device sanity ----------
   const booted = adb(['shell', 'getprop', 'sys.boot_completed']).trim();
@@ -283,6 +323,7 @@ async function main() {
   // debuggable app (the emulator has no GPU). Mirrors the Chromium audit flags.
   adb(['shell', 'echo "_ --enable-unsafe-swiftshader --use-angle=swiftshader --ignore-gpu-blocklist --enable-webgl --disable-gpu-sandbox --autoplay-policy=no-user-gesture-required" > /data/local/tmp/webview-command-line && chmod 644 /data/local/tmp/webview-command-line']);
 
+  console.log('stage=1 installing APK at ' + new Date().toISOString());
   console.log('installing', apkPath);
   const inst = adb(['install', '-r', apkPath], { allowFail: true, timeout: 180000 });
   console.log('adb install output: ' + inst.trim().slice(-300));
@@ -336,10 +377,12 @@ async function main() {
   adb(['shell', 'pm', 'clear', PKG], { allowFail: true });
   adb(['shell', 'am', 'force-stop', PKG], { allowFail: true });
   adb(['logcat', '-c']);
+  console.log('stage=2 launching app at ' + new Date().toISOString());
   let launched = await launchApp();
   console.log('app started pid=' + launched.pid);
 
   // ---------- connect to the WebView devtools socket ----------
+  console.log('stage=3 connecting to WebView devtools at ' + new Date().toISOString());
   let pid = launched.pid;
   let wsUrl = null;
   for (let i = 0; i < 60 && !wsUrl; i++) {
@@ -360,7 +403,10 @@ async function main() {
   console.log('connected to WebView target:', wsUrl);
 
   const cdp = new CDP(wsUrl);
-  await cdp.ready;
+  await Promise.race([
+    cdp.ready,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('timeout waiting for CDP socket open')), 30000)),
+  ]);
 
   const requests = [], failed = [], pageErrors = [], consoleErrors = [], consoleWarnings = [], crashes = [];
   cdp.on('Network.requestWillBeSent', (p) => requests.push(p.request && p.request.url));
@@ -389,8 +435,9 @@ async function main() {
   await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: '(' + INSTRUMENT.toString() + ')();' });
 
   // Reload so instrumentation, console and network capture cover the full boot.
+  console.log('stage=4 reloading game page at ' + new Date().toISOString());
   const t0 = Date.now();
-  await cdp.send('Page.reload', { ignoreCache: true });
+  await cdp.send('Page.reload', { ignoreCache: true }, 30000);
 
   const waitFor = async (fnExpr, timeoutMs, label) => {
     const end = Date.now() + timeoutMs;
@@ -404,6 +451,7 @@ async function main() {
   await waitFor("!!(document.querySelector('#login.on, #menu.on'))", 240000, 'login/menu screen');
   await sleep(800);
   console.log('loaded in', Date.now() - t0, 'ms');
+  console.log('stage=5 login/menu screen ready at ' + new Date().toISOString());
 
   const rectOf = async (sel) => cdp.evaluate(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return null; const r = el.getBoundingClientRect(); if (!r.width || !r.height) return null; return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height }; })()`);
   // Real CDP input (counts as a user gesture inside the WebView, like a tap).
@@ -430,6 +478,7 @@ async function main() {
   })()`);
 
   // ---------- T4: Game ID creation ----------
+  console.log('stage=6 T4 Game ID at ' + new Date().toISOString());
   let t4 = false;
   try {
     const loginOn = await cdp.evaluate("document.querySelector('#login').classList.contains('on')");
@@ -454,6 +503,7 @@ async function main() {
   }
 
   // ---------- T5: New Game ----------
+  console.log('stage=7 T5 New Game at ' + new Date().toISOString());
   const modesSeen = [];
   let st = {};
   try { await tap('#bNew'); } catch (e) { console.log('bNew tap error', String(e).slice(0, 160)); }
@@ -478,6 +528,7 @@ async function main() {
     `mode=${st.mode} time=${st.time} pos=${JSON.stringify(st.pos)} hud=${st.hud}`);
 
   // ---------- T6: 3D gameplay ----------
+  console.log('stage=8 T6 3D/input at ' + new Date().toISOString());
   let t6 = false;
   try {
     const info = await cdp.evaluate(`(() => {
@@ -566,6 +617,7 @@ async function main() {
   }
 
   // ---------- T7: sound effects + voice engine ----------
+  console.log('stage=9 T7 audio/voice at ' + new Date().toISOString());
   let t7 = false;
   try {
     await canvasTap(); // real user gesture unlocks audio
@@ -635,6 +687,7 @@ async function main() {
   }
 
   // ---------- T8: save -> restart app -> Continue ----------
+  console.log('stage=10 T8 save/restart/continue at ' + new Date().toISOString());
   let t8 = false;
   try {
     const beforePro = await state();
@@ -737,6 +790,7 @@ async function main() {
   }
 
   // ---------- T9 + T10: network, errors, process health, logcat ----------
+  console.log('stage=11 T9/T10 network/errors/logcat at ' + new Date().toISOString());
   const nonLocal = requests.filter((u) => u && !u.startsWith('file://') && !u.startsWith('data:') && !u.startsWith('blob:') && !u.startsWith('about:'));
   rec(9, 'No network/external requests in Android WebView', nonLocal.length === 0 ? 'PASS' : 'FAIL',
     `nonFileRequests=${nonLocal.length} ${JSON.stringify(nonLocal.slice(0, 5))} all=${requests.length}`);
@@ -754,6 +808,7 @@ async function main() {
   rec(10, 'No fatal/crash entries in logcat', fatal.length === 0 ? 'PASS' : 'FAIL', `fatalLines=${fatal.length} ${JSON.stringify(fatal.slice(0, 4).map((l) => l.slice(0, 160)))}`);
 
   try { adb(['forward', '--remove', 'tcp:9222'], { allowFail: true }); } catch (e) {}
+  console.log('stage=12 audit complete at ' + new Date().toISOString());
   console.log('\nAUDIT_JSON=' + JSON.stringify({ results, modesSeen }));
   const failedCount = results.filter((r) => r.status === 'FAIL').length;
   console.log(failedCount ? `\nANDROID AUDIT RESULT: FAIL (${failedCount} failing checks)` : '\nANDROID AUDIT RESULT: ALL PASSED');

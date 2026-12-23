@@ -243,6 +243,7 @@ jobs:
           ls -l /dev/kvm
 
       - name: Boot emulator, install APK and run full on-Android audit
+        timeout-minutes: 40
         run: |
           set -uo pipefail
           DIAG=ANDROID_EMULATOR_DIAGNOSTICS.txt
@@ -338,12 +339,16 @@ jobs:
           "$ADB" devices | tee -a "$DIAG" || true
 
           STATUS=0
-          node tools/audit-android.cjs --apk "$APK" --report ANDROID_EMULATOR_AUDIT.txt || STATUS=$?
+          # Outer timeout is a backstop in case the Node watchdog cannot fire; the
+          # harness writes its report incrementally so partial test results survive.
+          AUDIT_TIMEOUT_MS=1200000 timeout --signal=TERM --kill-after=30s 1260s \
+            node tools/audit-android.cjs --apk "$APK" --report ANDROID_EMULATOR_AUDIT.txt || STATUS=$?
           log "audit exit status: $STATUS"
           if [ ! -s ANDROID_EMULATOR_AUDIT.txt ]; then
             echo "audit harness exited $STATUS without writing a report" > ANDROID_EMULATOR_AUDIT.txt
             cat "$DIAG" >> ANDROID_EMULATOR_AUDIT.txt 2>/dev/null || true
           fi
+          log "audit report size: $(wc -c < ANDROID_EMULATOR_AUDIT.txt) bytes"
           "$ADB" logcat -d -v brief > ANDROID_EMULATOR_LOGCAT.txt || true
           "$ADB" exec-out screencap -p > ANDROID_EMULATOR_FINAL_SCREEN.png 2>/dev/null || true
           exit "$STATUS"

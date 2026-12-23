@@ -264,6 +264,13 @@ async function main() {
       try { fs.writeFileSync(ARGS.report, lines.join('\n') + '\n'); } catch (e) {}
     });
   }
+  console.log('command line: ' + process.argv.slice(2).map((a) => JSON.stringify(a)).join(' '));
+  if (!ARGS.apk) throw new Error('no --apk <path> provided; the harness must install the APK under test');
+  const apkPath = path.resolve(ARGS.apk);
+  if (!fs.existsSync(apkPath) || !fs.statSync(apkPath).isFile()) throw new Error('APK file not found: ' + apkPath);
+  const apkSize = fs.statSync(apkPath).size;
+  if (apkSize < 100000) throw new Error('APK file is implausibly small (' + apkSize + ' bytes): ' + apkPath);
+  console.log('APK under test: ' + apkPath + ' (' + apkSize + ' bytes)');
 
   // ---------- device sanity ----------
   const booted = adb(['shell', 'getprop', 'sys.boot_completed']).trim();
@@ -276,31 +283,74 @@ async function main() {
   // debuggable app (the emulator has no GPU). Mirrors the Chromium audit flags.
   adb(['shell', 'echo "_ --enable-unsafe-swiftshader --use-angle=swiftshader --ignore-gpu-blocklist --enable-webgl --disable-gpu-sandbox --autoplay-policy=no-user-gesture-required" > /data/local/tmp/webview-command-line && chmod 644 /data/local/tmp/webview-command-line']);
 
-  if (ARGS.apk) {
-    console.log('installing', ARGS.apk);
-    const inst = adb(['install', '-r', ARGS.apk], { allowFail: true, timeout: 180000 });
-    console.log(inst.trim().slice(-300));
-    if (!/Success/i.test(inst)) throw new Error('adb install failed: ' + inst.slice(0, 300));
+  console.log('installing', apkPath);
+  const inst = adb(['install', '-r', apkPath], { allowFail: true, timeout: 180000 });
+  console.log('adb install output: ' + inst.trim().slice(-300));
+  if (!/Success/i.test(inst)) throw new Error('adb install failed: ' + inst.slice(0, 300));
+  const installedPath = adb(['shell', 'pm', 'path', PKG], { allowFail: true }).trim();
+  console.log('installed package: ' + (installedPath || 'NOT INSTALLED'));
+  if (!/package:/.test(installedPath)) throw new Error('package ' + PKG + ' is not installed after adb install');
+
+  // Give Android's package manager, launcher and keyguard time to settle after
+  // boot. Starting the activity too early can be rejected with "Error type 3"
+  // or "-92", which would look like an APK bug instead of a startup race.
+  for (let i = 0; i < 60; i++) {
+    const anim = adb(['shell', 'getprop', 'init.svc.bootanim'], { allowFail: true }).trim();
+    if (anim === 'stopped' || anim === '') break;
+    await sleep(1000);
   }
+  adb(['shell', 'svc', 'power', 'stayon', 'true'], { allowFail: true });
+  adb(['shell', 'input', 'keyevent', 'KEYCODE_WAKEUP'], { allowFail: true });
+  adb(['shell', 'wm', 'dismiss-keyguard'], { allowFail: true });
+  adb(['shell', 'am', 'start', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.HOME'], { allowFail: true });
+  for (let i = 0; i < 30; i++) {
+    const win = adb(['shell', 'dumpsys', 'window'], { allowFail: true });
+    const focus = (win.split('\n').find((l) => l.includes('mCurrentFocus')) || '').trim();
+    if (/mCurrentFocus=.*(Launcher|launcher|SystemUI|NexusLauncher|SetupWizard)/.test(focus)) {
+      console.log('launcher focus: ' + focus.slice(0, 200));
+      break;
+    }
+    await sleep(1000);
+  }
+  await sleep(3000);
+
+  const launchApp = async () => {
+    let lastOut = '';
+    for (let attempt = 1; attempt <= 6; attempt++) {
+      lastOut = adb(['shell', 'am', 'start', '-W', '-n', ACTIVITY], { allowFail: true }).trim();
+      console.log(`am start attempt ${attempt}: ` + JSON.stringify(lastOut.slice(0, 400)));
+      let p = '';
+      for (let j = 0; j < 12; j++) {
+        p = adb(['shell', 'pidof', PKG], { allowFail: true }).trim().split(/\s+/)[0] || '';
+        if (p) break;
+        await sleep(500);
+      }
+      if (p && /Status:\s*ok/i.test(lastOut)) return { pid: p, out: lastOut };
+      await sleep(2500);
+    }
+    const recent = adb(['logcat', '-d', '-t', '160', '-v', 'brief'], { allowFail: true })
+      .split('\n').filter((l) => /ActivityTaskManager|ActivityManager|PackageManager|komalhorror/i.test(l)).slice(-12).join(' | ');
+    throw new Error('am start failed after retries: ' + lastOut.slice(0, 300) + ' | logcat: ' + recent.slice(0, 700));
+  };
+
   adb(['shell', 'pm', 'clear', PKG], { allowFail: true });
   adb(['shell', 'am', 'force-stop', PKG], { allowFail: true });
   adb(['logcat', '-c']);
-  adb(['shell', 'am', 'start', '-W', '-n', ACTIVITY]);
-  console.log('app started');
+  let launched = await launchApp();
+  console.log('app started pid=' + launched.pid);
 
   // ---------- connect to the WebView devtools socket ----------
-  let pid = '';
+  let pid = launched.pid;
   let wsUrl = null;
-  for (let i = 0; i < 45 && !wsUrl; i++) {
+  for (let i = 0; i < 60 && !wsUrl; i++) {
     await sleep(1000);
-    pid = adb(['shell', 'pidof', PKG], { allowFail: true }).trim().split(/\s+/)[0];
+    pid = adb(['shell', 'pidof', PKG], { allowFail: true }).trim().split(/\s+/)[0] || '';
+    if (!pid) continue;
+    const socketName = 'webview_devtools_remote_' + pid;
     const sockets = adb(['shell', 'cat', '/proc/net/unix'], { allowFail: true });
-    const m = sockets.match(/webview_devtools_remote_(\d+)/);
-    const socketPid = m ? m[1] : pid;
-    if (!socketPid) continue;
-    adb(['forward', 'tcp:9222', 'localabstract:webview_devtools_remote_' + socketPid], { allowFail: true });
+    if (!sockets.includes(socketName)) continue;
+    adb(['forward', 'tcp:9222', 'localabstract:' + socketName], { allowFail: true });
     try {
-      const listRaw = adbBin(['exec-out', 'true']); // noop to keep adb warm; real fetch below
       const res = await fetchJson('http://127.0.0.1:9222/json/list');
       const target = res.find((t) => t.url && t.url.includes(GAME_URL_PART)) || res.find((t) => t.type === 'page');
       if (target && target.webSocketDebuggerUrl) wsUrl = target.webSocketDebuggerUrl;
@@ -614,14 +664,17 @@ async function main() {
     cdp.close();
     adb(['shell', 'am', 'force-stop', PKG]);
     await sleep(1500);
-    adb(['shell', 'am', 'start', '-W', '-n', ACTIVITY]);
+    launched = await launchApp();
+    console.log('app restarted pid=' + launched.pid);
     let wsUrl2 = null;
-    for (let i = 0; i < 45 && !wsUrl2; i++) {
+    for (let i = 0; i < 60 && !wsUrl2; i++) {
       await sleep(1000);
+      const p2 = adb(['shell', 'pidof', PKG], { allowFail: true }).trim().split(/\s+/)[0] || '';
+      if (!p2) continue;
+      const socketName = 'webview_devtools_remote_' + p2;
       const sockets = adb(['shell', 'cat', '/proc/net/unix'], { allowFail: true });
-      const m = sockets.match(/webview_devtools_remote_(\d+)/);
-      if (!m) continue;
-      adb(['forward', 'tcp:9222', 'localabstract:webview_devtools_remote_' + m[1]], { allowFail: true });
+      if (!sockets.includes(socketName)) continue;
+      adb(['forward', 'tcp:9222', 'localabstract:' + socketName], { allowFail: true });
       try {
         const res = await fetchJson('http://127.0.0.1:9222/json/list');
         const target = res.find((t) => t.url && t.url.includes(GAME_URL_PART)) || res.find((t) => t.type === 'page');
@@ -712,6 +765,8 @@ function fetchJson(url) {
 }
 
 main().then((code) => process.exit(code)).catch((e) => {
-  console.error('FATAL', e && e.stack ? e.stack : e);
+  const msg = 'FATAL ' + (e && e.stack ? e.stack : String(e));
+  console.error(msg);
+  console.log(msg);
   process.exit(2);
 });

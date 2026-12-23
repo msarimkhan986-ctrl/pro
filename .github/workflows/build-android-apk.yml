@@ -144,6 +144,8 @@ jobs:
             echo "::error::Committed verification metadata differs from fresh pruned output; download release assets gradle-verification-metadata-generated.xml and verification-metadata.diff to review."
             exit 1
           fi
+          gh release delete-asset komal-horror-5.6-apk gradle-verification-metadata-generated.xml -y || true
+          gh release delete-asset komal-horror-5.6-apk verification-metadata.diff -y || true
           echo "OK: committed verification metadata matches the resolved build dependencies"
 
       - name: Verify clean APK build against strict dependency verification

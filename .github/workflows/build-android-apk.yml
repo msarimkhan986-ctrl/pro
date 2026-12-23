@@ -203,10 +203,36 @@ jobs:
           node-version: "24"
 
       - name: Download built APK artifact
+        id: download-apk
         uses: actions/download-artifact@v4
         with:
           name: Komal-Horror-5.6-debug-apk
           path: apk
+
+      - name: Preflight - locate the APK under test
+        run: |
+          set -uo pipefail
+          echo "workspace=$GITHUB_WORKSPACE pwd=$PWD"
+          echo "download-path=${{ steps.download-apk.outputs.download-path }}"
+          find "$GITHUB_WORKSPACE/apk" -maxdepth 8 -ls 2>&1 || true
+          APK="$(find "$GITHUB_WORKSPACE" -maxdepth 8 -type f -name '*.apk' -print -quit 2>/dev/null || true)"
+          if [ -z "$APK" ]; then
+            echo "No local artifact APK found; fetching the freshly published release asset as fallback"
+            mkdir -p apk
+            curl -fL --retry 3 -o apk/Komal-Horror-5.6-debug.apk \
+              "https://github.com/${{ github.repository }}/releases/download/komal-horror-5.6-apk/Komal-Horror-5.6-debug.apk"
+            APK="$PWD/apk/Komal-Horror-5.6-debug.apk"
+          fi
+          test -s "$APK"
+          ls -l "$APK"
+          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
+          {
+            echo "workspace=$GITHUB_WORKSPACE pwd=$PWD"
+            echo "download-path=${{ steps.download-apk.outputs.download-path }}"
+            echo "APK_PATH=$APK"
+            ls -l "$APK"
+            sha256sum "$APK"
+          } > ANDROID_EMULATOR_PREFLIGHT.txt
 
       - name: Enable KVM for hardware-accelerated emulator
         run: |
@@ -226,22 +252,24 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio -camera-back none
           disable-animations: true
           script: |
-            set -euo pipefail
-            echo "Downloaded artifact files:"
-            find apk -maxdepth 8 -type f -ls || true
-            APK="$(find "$PWD/apk" -type f -name '*.apk' -print -quit || true)"
-            if [ -z "$APK" ]; then
-              echo "::error::No .apk file was found under $PWD/apk; the audit cannot install or launch the app."
-              ls -laR apk || true
+            set -uo pipefail
+            APK="${APK_PATH:-}"
+            if [ -z "$APK" ] || [ ! -s "$APK" ]; then
+              echo "::error::APK_PATH is empty or missing: '$APK'"
+              cp ANDROID_EMULATOR_PREFLIGHT.txt ANDROID_EMULATOR_AUDIT.txt 2>/dev/null || true
               exit 2
             fi
             echo "APK under test: $APK"
             ls -l "$APK"
-            adb devices
-            adb shell getprop ro.build.version.release
+            adb devices || true
+            adb shell getprop ro.build.version.release || true
             STATUS=0
             node tools/audit-android.cjs --apk "$APK" --report ANDROID_EMULATOR_AUDIT.txt || STATUS=$?
             echo "audit exit status: $STATUS"
+            if [ ! -s ANDROID_EMULATOR_AUDIT.txt ]; then
+              echo "audit harness exited $STATUS without writing a report" > ANDROID_EMULATOR_AUDIT.txt
+              cat ANDROID_EMULATOR_PREFLIGHT.txt >> ANDROID_EMULATOR_AUDIT.txt 2>/dev/null || true
+            fi
             adb logcat -d -v brief > ANDROID_EMULATOR_LOGCAT.txt || true
             adb exec-out screencap -p > ANDROID_EMULATOR_FINAL_SCREEN.png 2>/dev/null || true
             exit "$STATUS"
@@ -255,6 +283,7 @@ jobs:
             ANDROID_EMULATOR_AUDIT.txt
             ANDROID_EMULATOR_LOGCAT.txt
             ANDROID_EMULATOR_FINAL_SCREEN.png
+            ANDROID_EMULATOR_PREFLIGHT.txt
           if-no-files-found: warn
           retention-days: 30
 
@@ -277,4 +306,7 @@ jobs:
           fi
           if [ -f ANDROID_EMULATOR_FINAL_SCREEN.png ]; then
             gh release upload "$TAG" ANDROID_EMULATOR_FINAL_SCREEN.png --clobber || true
+          fi
+          if [ -f ANDROID_EMULATOR_PREFLIGHT.txt ]; then
+            gh release upload "$TAG" ANDROID_EMULATOR_PREFLIGHT.txt --clobber || true
           fi

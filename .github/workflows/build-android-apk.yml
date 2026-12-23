@@ -226,16 +226,24 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio -camera-back none
           disable-animations: true
           script: |
-            set -uo pipefail
-            APK="$(find apk -name '*.apk' | head -n 1)"
+            set -euo pipefail
+            echo "Downloaded artifact files:"
+            find apk -maxdepth 8 -type f -ls || true
+            APK="$(find "$PWD/apk" -type f -name '*.apk' -print -quit || true)"
+            if [ -z "$APK" ]; then
+              echo "::error::No .apk file was found under $PWD/apk; the audit cannot install or launch the app."
+              ls -laR apk || true
+              exit 2
+            fi
             echo "APK under test: $APK"
+            ls -l "$APK"
             adb devices
             adb shell getprop ro.build.version.release
             STATUS=0
             node tools/audit-android.cjs --apk "$APK" --report ANDROID_EMULATOR_AUDIT.txt || STATUS=$?
             echo "audit exit status: $STATUS"
             adb logcat -d -v brief > ANDROID_EMULATOR_LOGCAT.txt || true
-            adb shell screencap -p > ANDROID_EMULATOR_FINAL_SCREEN.png 2>/dev/null || true
+            adb exec-out screencap -p > ANDROID_EMULATOR_FINAL_SCREEN.png 2>/dev/null || true
             exit "$STATUS"
 
       - name: Upload on-Android audit report artifact
@@ -266,4 +274,7 @@ jobs:
           fi
           if [ -f ANDROID_EMULATOR_LOGCAT.txt ]; then
             gh release upload "$TAG" ANDROID_EMULATOR_LOGCAT.txt --clobber || true
+          fi
+          if [ -f ANDROID_EMULATOR_FINAL_SCREEN.png ]; then
+            gh release upload "$TAG" ANDROID_EMULATOR_FINAL_SCREEN.png --clobber || true
           fi

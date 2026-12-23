@@ -89,7 +89,7 @@ jobs:
         working-directory: android-app
         run: |
           set -euo pipefail
-          if ! gradle assembleDebug --no-daemon --stacktrace --console=plain > /tmp/gradle-build.log 2>&1; then
+          if ! gradle --write-verification-metadata sha256 assembleDebug --no-daemon --stacktrace --console=plain > /tmp/gradle-build.log 2>&1; then
             tail -n 80 /tmp/gradle-build.log
             DETAIL="$(grep -E 'FAILURE|What went wrong|> |Caused by:|error:|Could not|Exception' /tmp/gradle-build.log | tail -n 6 | tr '\n' '|' | cut -c1-900)"
             echo "::error::Gradle build failed. Key lines: $DETAIL"
@@ -97,6 +97,19 @@ jobs:
           fi
           tail -n 15 /tmp/gradle-build.log
           ls -l app/build/outputs/apk/debug/
+
+      - name: Check Gradle verification metadata is complete and stable
+        working-directory: android-app
+        run: |
+          set -euo pipefail
+          test -s gradle/verification-metadata.xml
+          echo "Gradle verification components: $(grep -c '<component ' gradle/verification-metadata.xml)"
+          if git ls-files --error-unmatch gradle/verification-metadata.xml >/dev/null 2>&1; then
+            git diff --exit-code -- gradle/verification-metadata.xml
+            echo "OK: committed verification metadata matches the resolved build dependencies"
+          else
+            echo "NOTE: verification metadata is generated for publication; commit it after review"
+          fi
 
       - name: Verify APK is offline-safe (no INTERNET permission), signed, and embeds the exact game
         run: |
@@ -183,6 +196,11 @@ jobs:
               --notes-file "$NOTES_FILE"
             echo "Created release '$TAG'"
           fi
+          META=android-app/gradle/verification-metadata.xml
+          test -s "$META"
+          cp "$META" gradle-verification-metadata.xml
+          gh release upload "$TAG" gradle-verification-metadata.xml --clobber
+          echo "Published dependency metadata: https://github.com/$GH_REPO/releases/download/$TAG/gradle-verification-metadata.xml"
           echo "APK SHA-256: $APK_SHA"
           echo "Direct download: https://github.com/$GH_REPO/releases/download/$TAG/$ASSET"
 

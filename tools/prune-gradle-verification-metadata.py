@@ -16,6 +16,7 @@ STALE = {
     ("com.google.guava", "guava", "32.0.1-jre"): "33.7.2-android",
     ("com.google.protobuf", "protobuf-java", "3.22.3"): "3.25.5",
     ("commons-io", "commons-io", "2.13.0"): "2.14.0",
+    ("org.apache.commons", "commons-lang3", "3.14.0"): "3.18.0",
 }
 COMPONENT_RE = re.compile(r"^[ \t]*<component\b[^>]*>.*?</component>\r?\n", re.MULTILINE | re.DOTALL)
 ATTR_RE = re.compile(r'\b(group|name|version)="([^"]*)"')

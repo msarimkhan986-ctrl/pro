@@ -133,6 +133,48 @@ jobs:
           fi
           tail -n 12 /tmp/gradle-strict.log
 
+      - name: Generate Gradle dependency lockfiles for complete security-scan coverage
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          LOG=/tmp/gradle-lockgen.log
+          OUT="$RUNNER_TEMP/lockfiles-out"
+          rm -rf "$RUNNER_TEMP/lockgen" "$OUT"
+          mkdir -p "$RUNNER_TEMP/lockgen" "$OUT"
+          cp -a android-app "$RUNNER_TEMP/lockgen/android-app"
+          cat > "$RUNNER_TEMP/lock-init.gradle" <<'EOF'
+          beforeProject { project ->
+              project.buildscript.configurations.classpath.resolutionStrategy.activateDependencyLocking()
+          }
+          allprojects {
+              configurations.all {
+                  resolutionStrategy.activateDependencyLocking()
+              }
+          }
+          EOF
+          cd "$RUNNER_TEMP/lockgen/android-app"
+          if gradle --init-script "$RUNNER_TEMP/lock-init.gradle" assembleDebug --write-locks --dependency-verification=off --no-daemon --stacktrace --console=plain > "$LOG" 2>&1; then
+            find . -maxdepth 3 \( -name 'gradle.lockfile' -o -name 'buildscript-gradle.lockfile' \) -type f -print
+            for f in $(find . -maxdepth 2 -name 'buildscript-gradle.lockfile' -type f); do cp "$f" "$OUT/buildscript-gradle.lockfile"; done
+            if [ -f gradle.lockfile ]; then cp gradle.lockfile "$OUT/gradle.lockfile"; fi
+            if [ -f app/gradle.lockfile ]; then cp app/gradle.lockfile "$OUT/app-gradle.lockfile"; fi
+            cd "$OUT"
+            ls -l
+            for f in *; do
+              if [ -f "$f" ]; then gh release upload komal-horror-5.6-apk "$f" --clobber || true; fi
+            done
+            echo "Uploaded generated lockfiles to release assets"
+          else
+            tail -n 120 "$LOG" || true
+            cp "$LOG" "$OUT/gradle-lockgen-error.log"
+            cd "$OUT"
+            gh release upload komal-horror-5.6-apk gradle-lockgen-error.log --clobber || true
+            echo "::warning::Lockfile generation failed; see gradle-lockgen-error.log release asset"
+          fi
+
       - name: Verify APK is offline-safe (no INTERNET permission), signed, and embeds the exact game
         run: |
           set -euo pipefail

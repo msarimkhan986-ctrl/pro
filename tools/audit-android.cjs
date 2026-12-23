@@ -1079,7 +1079,7 @@ async function main() {
     const waitExpr = async (c, expr, timeoutMs, evalTimeoutMs) => {
       const end = Date.now() + timeoutMs;
       while (Date.now() < end) {
-        const v = await c.evaluate(expr, true, evalTimeoutMs || 15000).catch(() => false);
+        const v = await c.evaluate(expr, true, evalTimeoutMs || 60000).catch(() => false);
         if (v) return v;
         await sleep(1200);
       }
@@ -1087,22 +1087,22 @@ async function main() {
     };
     const resumeSaved = async (c) => {
       await sleep(500);
-      const loginOn = await c.evaluate("document.querySelector('#login').classList.contains('on')", true, 15000);
+      const loginOn = await c.evaluate("document.querySelector('#login').classList.contains('on')", true, 60000);
       if (loginOn) {
-        const idBtn = await c.evaluate("(() => { const b = document.querySelector('#lgIds .idr button'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()", true, 15000);
+        const idBtn = await c.evaluate("(() => { const b = document.querySelector('#lgIds .idr button'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()", true, 60000);
         if (idBtn) {
           await clickXY(c, idBtn.x, idBtn.y);
           await waitExpr(c, "!!document.querySelector('#menu.on')", 45000, 10000);
         }
       }
-      const contInfo = await c.evaluate("(() => { const e = document.querySelector('#bCont'); if (!e) return { visible: false }; const r = e.getBoundingClientRect(); return { visible: e.offsetParent !== null && !e.disabled, disabled: !!e.disabled, x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()", true, 15000);
+      const contInfo = await c.evaluate("(() => { const e = document.querySelector('#bCont'); if (!e) return { visible: false }; const r = e.getBoundingClientRect(); return { visible: e.offsetParent !== null && !e.disabled, disabled: !!e.disabled, x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()", true, 60000);
       let st = {};
       if (contInfo.visible) {
         await clickXY(c, contInfo.x, contInfo.y);
         for (let i = 0; i < 60; i++) {
-          st = await c.evaluate(`(() => { const g = window.__G || {}; let pos = null; try { if (g.p && g.p.pos) pos = { x: +g.p.pos.x.toFixed(3), y: +g.p.pos.y.toFixed(3), z: +g.p.pos.z.toFixed(3) }; } catch (e) {} return { mode: g.mode, time: g.time, pos }; })()`, true, 10000).catch(() => ({}));
+          st = await c.evaluate(`(() => { const g = window.__G || {}; let pos = null; try { if (g.p && g.p.pos) pos = { x: +g.p.pos.x.toFixed(3), y: +g.p.pos.y.toFixed(3), z: +g.p.pos.z.toFixed(3) }; } catch (e) {} return { mode: g.mode, time: g.time, pos }; })()`, true, 30000).catch(() => ({}));
           if (st.mode === 'play') break;
-          const r = await c.evaluate("(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()", true, 8000).catch(() => null);
+          const r = await c.evaluate("(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()", true, 15000).catch(() => null);
           if (r) await clickXY(c, r.x, r.y);
           await sleep(700);
         }
@@ -1122,12 +1122,14 @@ async function main() {
     // Reload the WebView page in place and Continue from the saved slot. This
     // verifies real Android WebView localStorage persistence and a fresh game
     // boot without launching a second software-rendered emulator.
-    const preReload = await cdp.evaluate("(() => { const raw = localStorage.getItem('aakhri-saans-save-1'); return { len: raw ? raw.length : 0, stored: !!raw }; })()", true, 15000);
+    const preReload = await cdp.evaluate("(() => { const raw = localStorage.getItem('aakhri-saans-save-1'); return { len: raw ? raw.length : 0, stored: !!raw }; })()", true, 30000);
     await cdp.evaluate("window.__auditPreReload = Date.now()", true, 10000);
     console.log('save persisted before reload: ' + JSON.stringify(preReload));
     await cdp.send('Page.reload', { ignoreCache: true }, 10000);
     await sleep(1500);
-    const reloadReady = await waitExpr(cdp, "(() => !window.__auditPreReload && document.readyState === 'complete' && !!(document.querySelector('#login.on, #menu.on')))()", 180000, 15000);
+    // The software-rendered emulator can keep the WebView main thread busy long enough
+    // to exceed 15s on the first evaluate after reload, so allow the full boot window.
+    const reloadReady = await waitExpr(cdp, "(() => !window.__auditPreReload && document.readyState === 'complete' && !!(document.querySelector('#login.on, #menu.on')))()", 180000, 60000);
     if (!reloadReady) throw new Error('WebView reload did not reach login/menu screen');
     const rr2 = await resumeSaved(cdp);
     const dPos = dPosOf(rr2.st);

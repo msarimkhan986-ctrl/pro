@@ -67,16 +67,35 @@ function adbBin(args, outPath, timeout) {
 // Bounded logcat read: never dump the whole multi-megabyte SwiftShader log buffer.
 function tryLogcat(lines, timeout) {
   try {
-    return adb(['logcat', '-d', '-t', String(lines || 2000), '-v', 'brief'], { timeout: timeout || 20000 });
+    return adb(['logcat', '-d', '-t', String(lines || 2000), '-v', 'brief'], { timeout: timeout || 45000 });
   } catch (e) {
     return 'LOGCAT_UNAVAILABLE: ' + String(e && e.message || e).slice(0, 240);
   }
 }
+function tryCrashLog(timeout) {
+  try {
+    return { ok: true, text: adb(['logcat', '-b', 'crash', '-d', '-v', 'brief'], { timeout: timeout || 30000 }) };
+  } catch (e) {
+    return { ok: false, text: String(e && e.message || e).slice(0, 200) };
+  }
+}
+function readPid(timeout) {
+  try {
+    const pid = adb(['shell', 'pidof', PKG], { timeout: timeout || 30000 }).trim();
+    return { ok: true, pid };
+  } catch (e) {
+    return { ok: false, pid: '', err: String(e && e.message || e).slice(0, 200) };
+  }
+}
 function restartLogHint() {
-  const raw = tryLogcat(1600, 15000);
-  if (raw.startsWith('LOGCAT_UNAVAILABLE')) return raw;
-  const hits = raw.split('\n').filter((l) => /komalhorror|lowmemorykiller|lmkd|kill(ed|ing)?|FATAL EXCEPTION|AndroidRuntime|chromium|WebView|renderer|crash|died|Process com\.komal/i.test(l));
-  return (hits.length ? hits : raw.split('\n')).slice(-40).join(' | ').slice(0, 3000);
+  const crash = tryCrashLog(30000);
+  const main = tryLogcat(500, 45000);
+  const parts = [];
+  if (crash.ok && crash.text.trim()) parts.push(crash.text.trim());
+  if (!main.startsWith('LOGCAT_UNAVAILABLE')) parts.push(main);
+  if (!parts.length) return 'LOGCAT_UNAVAILABLE: ' + (main.startsWith('LOGCAT_UNAVAILABLE') ? main : 'empty');
+  const hits = parts.join('\n').split('\n').filter((l) => /komalhorror|lowmemorykiller|lmkd|kill(ed|ing)?|FATAL EXCEPTION|AndroidRuntime|chromium|WebView|renderer|crash|died|Process com\.komal/i.test(l));
+  return (hits.length ? hits : parts.join('\n').split('\n')).slice(-40).join(' | ').slice(0, 3000);
 }
 
 // ---------- pure-Node PNG decoder (adb screencap output) ----------
@@ -952,11 +971,69 @@ async function main() {
     try { saveObj = saveRaw ? JSON.parse(saveRaw) : null; } catch (e) { saveObj = null; }
     console.log('save exists:', !!saveRaw, 'len:', saveRaw ? saveRaw.length : 0, 'keys:', saveObj ? Object.keys(saveObj).join(',') : 'none');
 
+    const clickXY = async (c, x, y) => {
+      await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 }, 8000);
+      await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 }, 8000);
+    };
+    const waitExpr = async (c, expr, timeoutMs, evalTimeoutMs) => {
+      const end = Date.now() + timeoutMs;
+      while (Date.now() < end) {
+        const v = await c.evaluate(expr, true, evalTimeoutMs || 15000).catch(() => false);
+        if (v) return v;
+        await sleep(1200);
+      }
+      return false;
+    };
+    const resumeSaved = async (c) => {
+      await sleep(500);
+      const loginOn = await c.evaluate("document.querySelector('#login').classList.contains('on')", true, 15000);
+      if (loginOn) {
+        const idBtn = await c.evaluate("(() => { const b = document.querySelector('#lgIds .idr button'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()", true, 15000);
+        if (idBtn) {
+          await clickXY(c, idBtn.x, idBtn.y);
+          await waitExpr(c, "!!document.querySelector('#menu.on')", 45000, 10000);
+        }
+      }
+      const contInfo = await c.evaluate("(() => { const e = document.querySelector('#bCont'); if (!e) return { visible: false }; const r = e.getBoundingClientRect(); return { visible: e.offsetParent !== null && !e.disabled, disabled: !!e.disabled, x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()", true, 15000);
+      let st = {};
+      if (contInfo.visible) {
+        await clickXY(c, contInfo.x, contInfo.y);
+        for (let i = 0; i < 60; i++) {
+          st = await c.evaluate(`(() => { const g = window.__G || {}; let pos = null; try { if (g.p && g.p.pos) pos = { x: +g.p.pos.x.toFixed(3), y: +g.p.pos.y.toFixed(3), z: +g.p.pos.z.toFixed(3) }; } catch (e) {} return { mode: g.mode, time: g.time, pos }; })()`, true, 10000).catch(() => ({}));
+          if (st.mode === 'play') break;
+          const r = await c.evaluate("(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()", true, 8000).catch(() => null);
+          if (r) await clickXY(c, r.x, r.y);
+          await sleep(700);
+        }
+      }
+      return { loginOn, contInfo, st };
+    };
+    const sxSave = saveObj ? (saveObj.x !== undefined ? saveObj.x : (saveObj.pos && (saveObj.pos.x !== undefined ? saveObj.pos.x : saveObj.pos[0]))) : undefined;
+    const szSave = saveObj ? (saveObj.z !== undefined ? saveObj.z : (saveObj.pos && (saveObj.pos.z !== undefined ? saveObj.pos.z : saveObj.pos[2]))) : undefined;
+    const dPosOf = (st) => (st && st.pos && sxSave !== undefined && szSave !== undefined) ? +Math.hypot(st.pos.x - sxSave, st.pos.z - szSave).toFixed(3) : null;
+    let t8Reload = false;
+    let t8Restart = false;
+
     if (!saveRaw || !saveObj) {
-      rec(8, 'Save persists, app restart, Continue restores position', 'FAIL',
-        `saveStored=${!!saveRaw} size=${saveRaw ? saveRaw.length : 0} pauseVisible=${pauseVisible} (restart/Continue skipped because no save object was written)`);
+      rec(8, 'Save/load round trip', 'FAIL',
+        `saveStored=${!!saveRaw} size=${saveRaw ? saveRaw.length : 0} pauseVisible=${pauseVisible} (load checks skipped because no save object was written)`);
     } else {
-    // Full app restart (fresh process/WebView), then Continue from the saved slot.
+    // 1) Reload the WebView page and load the save via the real menu -> Continue path.
+    try {
+      console.log('stage=10a WebView reload save/load at ' + new Date().toISOString());
+      await cdp.send('Page.reload', { ignoreCache: true }, 30000);
+      const readyR = await waitExpr(cdp, "!!(document.querySelector('#login.on, #menu.on'))", 180000, 20000);
+      if (!readyR) throw new Error('page did not return to login/menu after WebView reload');
+      const rr = await resumeSaved(cdp);
+      const dPosR = dPosOf(rr.st);
+      t8Reload = !!(rr.contInfo.visible && rr.st.mode === 'play' && dPosR !== null && dPosR < 2.5);
+      rec(8, 'Save persists across WebView reload; Continue restores position', t8Reload ? 'PASS' : 'FAIL',
+        `saveStored=${!!saveRaw} size=${saveRaw.length} loginOn=${rr.loginOn} continueVisible=${rr.contInfo.visible} modeAfter=${rr.st.mode} posLoaded=${JSON.stringify(rr.st.pos)} dPos=${dPosR}`);
+    } catch (e) {
+      rec(8, 'Save persists across WebView reload; Continue restores position', 'FAIL', 'error: ' + String(e).slice(0, 600));
+    }
+
+    // 2) Full app restart (fresh process/WebView), then Continue from the saved slot.
     cdp.close();
     adb(['shell', 'am', 'force-stop', PKG], { timeout: 20000 });
     await sleep(1500);
@@ -986,55 +1063,22 @@ async function main() {
     const waitFor2 = async (expr, timeoutMs) => {
       const end = Date.now() + timeoutMs;
       while (Date.now() < end) {
-        const v = await cdp2.evaluate(expr, true, 10000).catch(() => false);
+        const v = await cdp2.evaluate(expr, true, 30000).catch(() => false);
         if (v) return v;
-        const alive = adb(['shell', 'pidof', PKG], { allowFail: true, timeout: 10000 }).trim();
-        if (!alive) {
-          console.log('restart diagnostic logcat (process gone): ' + restartLogHint());
-          throw new Error('app process died after restart before ' + expr);
-        }
-        await sleep(1000);
+        await sleep(1500);
       }
-      const alive = adb(['shell', 'pidof', PKG], { allowFail: true, timeout: 10000 }).trim();
+      const alive = readPid(30000);
+      console.log('restart diagnostic process: ' + (alive.ok ? ('pid=' + (alive.pid || 'none')) : alive.err));
       console.log('restart diagnostic logcat (timeout): ' + restartLogHint());
-      throw new Error('timeout after restart waiting for ' + expr + ' pid=' + (alive || 'none'));
+      throw new Error('timeout after restart waiting for ' + expr + ' pid=' + (alive.ok ? (alive.pid || 'none') : 'unknown'));
     };
     await waitFor2("!!(document.querySelector('#login.on, #menu.on'))", 150000);
-    await sleep(500);
-    const loginOn2 = await cdp2.evaluate("document.querySelector('#login').classList.contains('on')", true, 10000);
-    if (loginOn2) {
-      const idBtn = await cdp2.evaluate("(() => { const b = document.querySelector('#lgIds .idr button'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()", true, 10000);
-      if (idBtn) {
-        await cdp2.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: idBtn.x, y: idBtn.y, button: 'left', clickCount: 1 }, 5000);
-        await cdp2.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: idBtn.x, y: idBtn.y, button: 'left', clickCount: 1 }, 5000);
-        await waitFor2("!!document.querySelector('#menu.on')", 20000).catch(() => {});
-      }
-    }
-    const contInfo = await cdp2.evaluate("(() => { const e = document.querySelector('#bCont'); if (!e) return { visible: false }; const r = e.getBoundingClientRect(); return { visible: e.offsetParent !== null && !e.disabled, disabled: !!e.disabled, x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()", true, 10000);
-    let st2 = {};
-    if (contInfo.visible) {
-      await cdp2.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: contInfo.x, y: contInfo.y, button: 'left', clickCount: 1 }, 5000);
-      await cdp2.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: contInfo.x, y: contInfo.y, button: 'left', clickCount: 1 }, 5000);
-      for (let i = 0; i < 45; i++) {
-        st2 = await cdp2.evaluate(`(() => { const g = window.__G || {}; let pos = null; try { if (g.p && g.p.pos) pos = { x: +g.p.pos.x.toFixed(3), y: +g.p.pos.y.toFixed(3), z: +g.p.pos.z.toFixed(3) }; } catch (e) {} return { mode: g.mode, time: g.time, pos }; })()`, true, 10000).catch(() => ({}));
-        if (st2.mode === 'play') break;
-        const r = await cdp2.evaluate("(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()", true, 10000).catch(() => null);
-        if (r) {
-          await cdp2.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: r.x, y: r.y, button: 'left', clickCount: 1 }, 5000);
-          await cdp2.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r.x, y: r.y, button: 'left', clickCount: 1 }, 5000);
-        }
-        await sleep(600);
-      }
-    }
-    let dPos = null;
-    if (st2.pos && saveObj) {
-      const sx = saveObj.x !== undefined ? saveObj.x : (saveObj.pos && (saveObj.pos.x !== undefined ? saveObj.pos.x : saveObj.pos[0]));
-      const sz = saveObj.z !== undefined ? saveObj.z : (saveObj.pos && (saveObj.pos.z !== undefined ? saveObj.pos.z : saveObj.pos[2]));
-      if (sx !== undefined && sz !== undefined) dPos = +Math.hypot(st2.pos.x - sx, st2.pos.z - sz).toFixed(3);
-    }
-    t8 = !!(saveRaw && saveObj && contInfo.visible && st2.mode === 'play' && dPos !== null && dPos < 2.5);
-    rec(8, 'Save persists, app restart, Continue restores position', t8 ? 'PASS' : 'FAIL',
-      `saveStored=${!!saveRaw} size=${saveRaw ? saveRaw.length : 0} continueVisible=${contInfo.visible} modeAfter=${st2.mode} posLoaded=${JSON.stringify(st2.pos)} dPos=${dPos}`);
+    const rr2 = await resumeSaved(cdp2);
+    const dPos = dPosOf(rr2.st);
+    t8Restart = !!(rr2.contInfo.visible && rr2.st.mode === 'play' && dPos !== null && dPos < 2.5);
+    t8 = t8Reload && t8Restart;
+    rec(8, 'Save persists across full app restart; Continue restores position', t8Restart ? 'PASS' : 'FAIL',
+      `saveStored=${!!saveRaw} size=${saveRaw.length} loginOn=${rr2.loginOn} continueVisible=${rr2.contInfo.visible} modeAfter=${rr2.st.mode} posLoaded=${JSON.stringify(rr2.st.pos)} dPos=${dPos}`);
     cdp2.close();
     }
   } catch (e) {

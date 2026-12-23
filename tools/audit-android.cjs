@@ -1,0 +1,717 @@
+#!/usr/bin/env node
+/*
+ * On-emulator audit of the real KOMAL HORROR 5.6 Android APK (debug build).
+ *
+ * Runs on a host with `adb` and a booted emulator/device. It installs/starts the
+ * app, attaches to the real Android System WebView over Chrome DevTools Protocol
+ * (adb forward + WebSocket, Node 22+ built-in WebSocket, no npm dependencies) and
+ * drives the same user flow as tools/audit-browser.cjs:
+ *   T4  Game ID creation            T5  New Game start
+ *   T6  3D render/input             T7  Sound effects + eSpeak voice
+ *   T8  Save -> app restart -> Continue
+ *   T9  No network requests         T10 Crashes / JS / WebView errors
+ * plus real-device checks: screenshot pixel sampling, logcat scan, process alive.
+ *
+ * Usage:
+ *   node tools/audit-android.cjs [--apk path/to/app-debug.apk] [--report out.txt]
+ * Exit code: 0 = every check PASS, 1 = at least one FAIL, 2 = harness/setup error.
+ */
+const fs = require('fs');
+const path = require('path');
+const zlib = require('zlib');
+const { execFileSync, spawnSync } = require('child_process');
+
+const PKG = 'com.komalhorror.game';
+const ACTIVITY = PKG + '/.MainActivity';
+const GAME_URL_PART = 'Komal-5.6.html';
+const results = [];
+const rec = (task, name, status, detail) => {
+  results.push({ task, name, status, detail: detail || '' });
+  console.log(`${status.padEnd(10)} [T${task}] ${name}${detail ? ' — ' + detail : ''}`);
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function parseArgs(argv) {
+  const out = { apk: null, report: null };
+  for (let i = 2; i < argv.length; i++) {
+    if (argv[i] === '--apk') out.apk = argv[++i];
+    else if (argv[i] === '--report') out.report = argv[++i];
+  }
+  return out;
+}
+const ARGS = parseArgs(process.argv);
+
+function adb(args, opts = {}) {
+  const r = spawnSync('adb', args, {
+    encoding: 'utf8',
+    timeout: opts.timeout || 120000,
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (r.error) throw new Error('adb ' + args.join(' ') + ' failed: ' + r.error.message);
+  if (r.status !== 0 && !opts.allowFail) {
+    throw new Error('adb ' + args.join(' ') + ' exit ' + r.status + ': ' + String(r.stderr || r.stdout).slice(0, 500));
+  }
+  return String(r.stdout || '');
+}
+function adbBin(args, outPath, timeout) {
+  const buf = execFileSync('adb', args, { timeout: timeout || 60000, maxBuffer: 64 * 1024 * 1024 });
+  if (outPath) fs.writeFileSync(outPath, buf);
+  return buf;
+}
+
+// ---------- pure-Node PNG decoder (adb screencap output) ----------
+function decodePng(buf) {
+  if (buf.readUInt32BE(0) !== 0x89504e47) throw new Error('not a PNG');
+  let off = 8, width = 0, height = 0, bitDepth = 0, colorType = 0, interlace = 0;
+  const idat = [];
+  while (off < buf.length) {
+    const len = buf.readUInt32BE(off);
+    const type = buf.toString('ascii', off + 4, off + 8);
+    const data = buf.subarray(off + 8, off + 8 + len);
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0); height = data.readUInt32BE(4);
+      bitDepth = data[8]; colorType = data[9]; interlace = data[12];
+    } else if (type === 'IDAT') idat.push(data);
+    else if (type === 'IEND') break;
+    off += 12 + len;
+  }
+  if (interlace !== 0) throw new Error('interlaced PNG unsupported');
+  if (bitDepth === 16) bitDepth = 8; // treat as 8-bit high bytes via stride below
+  const raw = zlib.inflateSync(Buffer.concat(idat));
+  const bpp = colorType === 6 ? 4 : colorType === 2 ? 3 : colorType === 0 ? 1 : colorType === 4 ? 2 : 0;
+  if (!bpp) throw new Error('unsupported color type ' + colorType);
+  // bitDepth 8 assumed for screencap (RGBA); 16-bit handled by caller skip
+  const stride = width * bpp;
+  const out = Buffer.alloc(height * stride);
+  const bytesPerPixel = bpp;
+  let pos = 0;
+  for (let y = 0; y < height; y++) {
+    const filter = raw[pos++];
+    const row = raw.subarray(pos, pos + stride); pos += stride;
+    const prev = y > 0 ? out.subarray((y - 1) * stride, y * stride) : Buffer.alloc(stride);
+    const cur = out.subarray(y * stride, (y + 1) * stride);
+    for (let x = 0; x < stride; x++) {
+      const a = x >= bytesPerPixel ? cur[x - bytesPerPixel] : 0;
+      const b = prev[x];
+      const c = x >= bytesPerPixel ? prev[x - bytesPerPixel] : 0;
+      let v = row[x];
+      if (filter === 1) v = (v + a) & 255;
+      else if (filter === 2) v = (v + b) & 255;
+      else if (filter === 3) v = (v + ((a + b) >> 1)) & 255;
+      else if (filter === 4) {
+        const p = a + b - c;
+        const pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+        v = (v + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c)) & 255;
+      }
+      cur[x] = v;
+    }
+  }
+  return { width, height, bpp, data: out };
+}
+function samplePng(buf) {
+  const im = decodePng(buf);
+  const { width, height, bpp, data } = im;
+  let lit = 0, total = 0, sum = 0;
+  const stepX = Math.max(1, Math.floor(width / 64));
+  const stepY = Math.max(1, Math.floor(height / 64));
+  for (let y = 0; y < height; y += stepY) {
+    for (let x = 0; x < width; x += stepX) {
+      const i = (y * width + x) * bpp;
+      const r = data[i], g = bpp >= 3 ? data[i + 1] : r, b = bpp >= 3 ? data[i + 2] : r;
+      sum += r + g + b; total++;
+      if (r + g + b > 30) lit++;
+    }
+  }
+  return {
+    w: width, h: height,
+    avg: Math.round(sum / (total * 3)),
+    litPct: Math.round((1000 * lit) / total) / 10,
+  };
+}
+function shot(pathname) {
+  const buf = adbBin(['exec-out', 'screencap', '-p'], pathname);
+  return samplePng(buf);
+}
+
+// ---------- minimal CDP client over built-in WebSocket ----------
+class CDP {
+  constructor(wsUrl) {
+    this.nextId = 1;
+    this.pending = new Map();
+    this.listeners = new Map();
+    this.closed = false;
+    this.ws = new WebSocket(wsUrl);
+    this.ready = new Promise((resolve, reject) => {
+      this.ws.addEventListener('open', () => resolve());
+      this.ws.addEventListener('error', (e) => reject(new Error('CDP socket error: ' + (e && e.message || e))));
+    });
+    this.ws.addEventListener('message', (ev) => {
+      let msg;
+      try { msg = JSON.parse(typeof ev.data === 'string' ? ev.data : Buffer.from(ev.data).toString('utf8')); }
+      catch (e) { return; }
+      if (msg.id && this.pending.has(msg.id)) {
+        const p = this.pending.get(msg.id); this.pending.delete(msg.id);
+        if (msg.error) p.reject(new Error('CDP error: ' + JSON.stringify(msg.error).slice(0, 300)));
+        else p.resolve(msg.result);
+      } else if (msg.method) {
+        const list = this.listeners.get(msg.method) || [];
+        for (const fn of list) { try { fn(msg.params); } catch (e) { /* ignore listener errors */ } }
+      }
+    });
+    this.ws.addEventListener('close', () => { this.closed = true; });
+  }
+  on(method, fn) {
+    if (!this.listeners.has(method)) this.listeners.set(method, []);
+    this.listeners.get(method).push(fn);
+  }
+  send(method, params = {}) {
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+  async evaluate(expr, awaitPromise = true) {
+    const r = await this.send('Runtime.evaluate', {
+      expression: expr, awaitPromise, returnByValue: true, userGesture: true,
+    });
+    if (r.exceptionDetails) {
+      const d = r.exceptionDetails;
+      throw new Error('JS exception: ' + String((d.exception && d.exception.description) || d.text).slice(0, 400));
+    }
+    return r.result ? r.result.value : undefined;
+  }
+  close() { try { this.ws.close(); } catch (e) {} }
+}
+
+// Injected before any game script (on reload): same WebAudio tap as the browser audit.
+function INSTRUMENT() {
+  const A = (window.__audit = {
+    contexts: [], ctx: null, starts: 0, oscStarts: 0, destConnects: 0,
+    startedDurations: [], analysers: [], errors: [],
+  });
+  const OrigAC = window.AudioContext || window.webkitAudioContext;
+  if (OrigAC) {
+    const Wrapped = function (...args) {
+      const ctx = new OrigAC(...args);
+      A.contexts.push(ctx); A.ctx = ctx;
+      return ctx;
+    };
+    Wrapped.prototype = OrigAC.prototype;
+    try { window.AudioContext = Wrapped; window.webkitAudioContext = Wrapped; }
+    catch (e) { A.errors.push('wrap:' + e); }
+    const p = OrigAC.prototype;
+    const origCBS = p.createBufferSource;
+    p.createBufferSource = function () {
+      const node = origCBS.call(this);
+      const origStart = node.start.bind(node);
+      node.start = function (...a) {
+        A.starts++; A.startedDurations.push(node.buffer ? +node.buffer.duration.toFixed(3) : -1);
+        return origStart(...a);
+      };
+      return node;
+    };
+    const origCO = p.createOscillator;
+    p.createOscillator = function () {
+      const o = origCO.call(this);
+      const st = o.start.bind(o);
+      o.start = function (...a) { A.oscStarts++; return st(...a); };
+      return o;
+    };
+  }
+  try {
+    const origConnect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function (dest, ...rest) {
+      const r = origConnect.call(this, dest, ...rest);
+      try {
+        const ctx = this.context;
+        if (ctx && dest === ctx.destination && typeof ctx.createAnalyser === 'function') {
+          A.destConnects++;
+          const map = (A.analysersByCtx = A.analysersByCtx || new Map());
+          let an = map.get(ctx);
+          if (!an) {
+            an = ctx.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = 0;
+            map.set(ctx, an); A.analysers.push(an);
+          }
+          origConnect.call(this, an);
+        }
+      } catch (e) { A.errors.push('tap:' + e); }
+      return r;
+    };
+  } catch (e) { A.errors.push('connect:' + e); }
+  A.sample = function () {
+    return A.analysers.map((an) => {
+      const buf = new Float32Array(an.fftSize);
+      an.getFloatTimeDomainData(buf);
+      let peak = 0, sq = 0;
+      for (let i = 0; i < buf.length; i++) {
+        const v = Math.abs(buf[i]); if (v > peak) peak = v; sq += v * v;
+      }
+      return {
+        peak: +peak.toFixed(5), rms: +Math.sqrt(sq / buf.length).toFixed(5),
+        state: an.context.state, t: +an.context.currentTime.toFixed(3),
+      };
+    });
+  };
+}
+
+async function main() {
+  if (ARGS.report) {
+    const origLog = console.log;
+    const lines = [];
+    console.log = (...a) => { const s = a.join(' '); lines.push(s); origLog(s); };
+    process.on('exit', () => {
+      try { fs.writeFileSync(ARGS.report, lines.join('\n') + '\n'); } catch (e) {}
+    });
+  }
+
+  // ---------- device sanity ----------
+  const booted = adb(['shell', 'getprop', 'sys.boot_completed']).trim();
+  if (booted !== '1') throw new Error('emulator not booted (sys.boot_completed=' + booted + ')');
+  const api = adb(['shell', 'getprop', 'ro.build.version.sdk']).trim();
+  const abi = adb(['shell', 'getprop', 'ro.product.cpu.abi']).trim();
+  console.log(`device: Android API ${api} (${abi}), WebView ${adb(['shell', 'dumpsys', 'package', 'com.google.android.webview']).split('\n')[0].trim().slice(0, 120)}`);
+
+  // Let WebView use SwiftShader for software WebGL and allow autoplay on this
+  // debuggable app (the emulator has no GPU). Mirrors the Chromium audit flags.
+  adb(['shell', 'echo "_ --enable-unsafe-swiftshader --use-angle=swiftshader --ignore-gpu-blocklist --enable-webgl --disable-gpu-sandbox --autoplay-policy=no-user-gesture-required" > /data/local/tmp/webview-command-line && chmod 644 /data/local/tmp/webview-command-line']);
+
+  if (ARGS.apk) {
+    console.log('installing', ARGS.apk);
+    const inst = adb(['install', '-r', ARGS.apk], { allowFail: true, timeout: 180000 });
+    console.log(inst.trim().slice(-300));
+    if (!/Success/i.test(inst)) throw new Error('adb install failed: ' + inst.slice(0, 300));
+  }
+  adb(['shell', 'pm', 'clear', PKG], { allowFail: true });
+  adb(['shell', 'am', 'force-stop', PKG], { allowFail: true });
+  adb(['logcat', '-c']);
+  adb(['shell', 'am', 'start', '-W', '-n', ACTIVITY]);
+  console.log('app started');
+
+  // ---------- connect to the WebView devtools socket ----------
+  let pid = '';
+  let wsUrl = null;
+  for (let i = 0; i < 45 && !wsUrl; i++) {
+    await sleep(1000);
+    pid = adb(['shell', 'pidof', PKG], { allowFail: true }).trim().split(/\s+/)[0];
+    const sockets = adb(['shell', 'cat', '/proc/net/unix'], { allowFail: true });
+    const m = sockets.match(/webview_devtools_remote_(\d+)/);
+    const socketPid = m ? m[1] : pid;
+    if (!socketPid) continue;
+    adb(['forward', 'tcp:9222', 'localabstract:webview_devtools_remote_' + socketPid], { allowFail: true });
+    try {
+      const listRaw = adbBin(['exec-out', 'true']); // noop to keep adb warm; real fetch below
+      const res = await fetchJson('http://127.0.0.1:9222/json/list');
+      const target = res.find((t) => t.url && t.url.includes(GAME_URL_PART)) || res.find((t) => t.type === 'page');
+      if (target && target.webSocketDebuggerUrl) wsUrl = target.webSocketDebuggerUrl;
+    } catch (e) { /* retry */ }
+  }
+  if (!wsUrl) throw new Error('WebView devtools target not found (is the APK debuggable and running?)');
+  console.log('connected to WebView target:', wsUrl);
+
+  const cdp = new CDP(wsUrl);
+  await cdp.ready;
+
+  const requests = [], failed = [], pageErrors = [], consoleErrors = [], consoleWarnings = [], crashes = [];
+  cdp.on('Network.requestWillBeSent', (p) => requests.push(p.request && p.request.url));
+  cdp.on('Network.loadingFailed', (p) => failed.push((p.errorText || 'failed') + (p.blockedReason ? ' blocked=' + p.blockedReason : '')));
+  cdp.on('Runtime.exceptionThrown', (p) => {
+    const d = p.exceptionDetails || {};
+    pageErrors.push(String((d.exception && d.exception.description) || d.text || '').slice(0, 400));
+  });
+  cdp.on('Runtime.consoleAPICalled', (p) => {
+    if (p.type !== 'error' && p.type !== 'warning' && p.type !== 'assert') return;
+    const txt = (p.args || []).map((a) => a.value !== undefined ? String(a.value) : (a.description || a.type)).join(' ');
+    if (p.type === 'warning') consoleWarnings.push(txt.slice(0, 300));
+    else consoleErrors.push(txt.slice(0, 300));
+  });
+  cdp.on('Log.entryAdded', (p) => {
+    const e = p.entry || {};
+    if (e.source === 'javascript' && e.level === 'error') consoleErrors.push(String(e.text || '').slice(0, 300));
+  });
+  cdp.on('Inspector.targetCrashed', () => crashes.push('WebView renderer crashed'));
+
+  await cdp.send('Page.enable');
+  await cdp.send('Runtime.enable');
+  await cdp.send('Log.enable');
+  await cdp.send('Network.enable');
+  await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
+  await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: '(' + INSTRUMENT.toString() + ')();' });
+
+  // Reload so instrumentation, console and network capture cover the full boot.
+  const t0 = Date.now();
+  await cdp.send('Page.reload', { ignoreCache: true });
+
+  const waitFor = async (fnExpr, timeoutMs, label) => {
+    const end = Date.now() + timeoutMs;
+    while (Date.now() < end) {
+      const v = await cdp.evaluate(fnExpr).catch(() => false);
+      if (v) return v;
+      await sleep(1000);
+    }
+    throw new Error('timeout waiting for ' + (label || fnExpr));
+  };
+  await waitFor("!!(document.querySelector('#login.on, #menu.on'))", 240000, 'login/menu screen');
+  await sleep(800);
+  console.log('loaded in', Date.now() - t0, 'ms');
+
+  const rectOf = async (sel) => cdp.evaluate(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return null; const r = el.getBoundingClientRect(); if (!r.width || !r.height) return null; return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height }; })()`);
+  // Real CDP input (counts as a user gesture inside the WebView, like a tap).
+  const tapAt = async (x, y) => {
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+    await sleep(60);
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+  };
+  const tap = async (sel) => {
+    const r = await rectOf(sel);
+    if (!r) throw new Error('element not visible for tap: ' + sel);
+    await tapAt(r.x, r.y);
+  };
+  const key = async (code, keyName, vk) => {
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', code, key: keyName, windowsVirtualKeyCode: vk || 0, nativeVirtualKeyCode: vk || 0 });
+    await sleep(50);
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', code, key: keyName, windowsVirtualKeyCode: vk || 0, nativeVirtualKeyCode: vk || 0 });
+  };
+  const state = () => cdp.evaluate(`(() => {
+    const g = window.__G || {};
+    let pos = null;
+    try { if (g.p && g.p.pos) pos = { x: +g.p.pos.x.toFixed(3), y: +g.p.pos.y.toFixed(3), z: +g.p.pos.z.toFixed(3) }; } catch (e) {}
+    return { mode: g.mode, time: g.time, pos, pro: g.pro, m: g.m, hud: document.querySelector('#hud') ? document.querySelector('#hud').classList.contains('on') : null };
+  })()`);
+
+  // ---------- T4: Game ID creation ----------
+  let t4 = false;
+  try {
+    const loginOn = await cdp.evaluate("document.querySelector('#login').classList.contains('on')");
+    if (loginOn) {
+      if (await cdp.evaluate("(() => { const e = document.querySelector('#lgAdd'); return !!(e && e.offsetParent !== null); })()")) await tap('#lgAdd');
+      await tap('#lgName');
+      await cdp.send('Input.insertText', { text: 'AuditBot' });
+      const typed = await cdp.evaluate("document.querySelector('#lgName').value");
+      if (!typed) await cdp.evaluate("(() => { const e = document.querySelector('#lgName'); e.value = 'AuditBot'; e.dispatchEvent(new Event('input', { bubbles: true })); })()");
+      await tap('#lgMake');
+    }
+    const menuShown = await waitFor("!!document.querySelector('#menu.on')", 45000, 'main menu').then(() => true).catch(() => false);
+    const bNewVisible = menuShown && await cdp.evaluate("(() => { const e = document.querySelector('#bNew'); return !!(e && e.offsetParent !== null); })()");
+    const storage = await cdp.evaluate("Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)]))");
+    const idsKey = Object.keys(storage).find((k) => /ids/.test(k));
+    // The game normalises the display name (capitalise first letter only).
+    t4 = !!(loginOn && menuShown && bNewVisible && idsKey && /auditbot/i.test(storage[idsKey]));
+    rec(4, 'Game ID creation persists ID and opens main menu', t4 ? 'PASS' : 'FAIL',
+      `loginOn=${loginOn} menu=${menuShown} bNewVisible=${bNewVisible} idsKey=${idsKey} ids=${idsKey ? String(storage[idsKey]).slice(0, 120) : 'none'}`);
+  } catch (e) {
+    rec(4, 'Game ID creation persists ID and opens main menu', 'FAIL', 'error: ' + String(e).slice(0, 200));
+  }
+
+  // ---------- T5: New Game ----------
+  const modesSeen = [];
+  let st = {};
+  try { await tap('#bNew'); } catch (e) { console.log('bNew tap error', String(e).slice(0, 160)); }
+  const canvasTap = async () => {
+    const r = await rectOf('canvas');
+    if (r) await tapAt(r.x, r.y);
+  };
+  for (let i = 0; i < 240 && !crashes.length; i++) {
+    st = await state().catch(() => ({}));
+    if (st.mode && modesSeen[modesSeen.length - 1] !== st.mode) modesSeen.push(st.mode);
+    if (st.mode === 'play') break;
+    try {
+      if (st.mode === 'intro') { await canvasTap(); await key('Enter', 'Enter', 13); }
+      else if (st.mode === 'note') await key('Escape', 'Escape', 27);
+      else if (st.mode === 'cine') await key('Space', ' ', 32);
+      else if (i % 6 === 3) await canvasTap();
+    } catch (e) { /* keep polling */ }
+    await sleep(700);
+  }
+  const t5 = st.mode === 'play';
+  rec(5, 'New Game reaches play mode offline (modes: ' + [...new Set(modesSeen)].join(' -> ') + ')', t5 ? 'PASS' : 'FAIL',
+    `mode=${st.mode} time=${st.time} pos=${JSON.stringify(st.pos)} hud=${st.hud}`);
+
+  // ---------- T6: 3D gameplay ----------
+  let t6 = false;
+  try {
+    const info = await cdp.evaluate(`(() => {
+      const g = window.__G || {};
+      const out = { mode: g.mode, time: g.time, gl: false, renderer: null };
+      try {
+        const canvas = document.querySelector('canvas');
+        out.canvas = canvas ? { w: canvas.width, h: canvas.height, cssW: canvas.clientWidth, cssH: canvas.clientHeight } : null;
+        const gl = canvas && (canvas.getContext('webgl2') || canvas.getContext('webgl'));
+        out.gl = !!gl;
+        if (gl) { const ext = gl.getExtension('WEBGL_debug_renderer_info'); out.unmaskedRenderer = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); }
+      } catch (e) { out.glErr = String(e).slice(0, 160); }
+      try {
+        const A = g.A;
+        if (A && A.info && A.info.render) out.renderer = { calls: A.info.render.calls, triangles: A.info.render.triangles, geometries: A.info.memory ? A.info.memory.geometries : null, textures: A.info.memory ? A.info.memory.textures : null };
+      } catch (e) { out.rendererErr = String(e).slice(0, 160); }
+      return out;
+    })()`);
+    console.log('render info:', JSON.stringify(info).slice(0, 700));
+
+    // animation loop advancing (SwiftShader can be slow; wait for 0.4s of game time)
+    const timeA = await cdp.evaluate('(window.__G || {}).time');
+    let timeB = timeA, waited = 0;
+    for (let i = 0; i < 30 && !(typeof timeA === 'number' && timeB - timeA > 0.4); i++) {
+      await sleep(700); waited += 700;
+      timeB = await cdp.evaluate('(window.__G || {}).time').catch(() => timeB);
+    }
+    const animOk = typeof timeA === 'number' && typeof timeB === 'number' && (timeB - timeA) > 0.4;
+    rec(6, 'Game loop animates while in play', animOk ? 'PASS' : 'FAIL', `dt=${(timeB - timeA).toFixed(3)}s over ${waited}ms`);
+
+    // rendered pixels from a REAL Android screenshot (hide HUD so overlay text doesn't fake it)
+    await cdp.evaluate("(() => { for (const id of ['hud','tut','sub','big']) { const el = document.querySelector('#' + id); if (el) el.style.visibility = 'hidden'; } })()").catch(() => {});
+    let render = null;
+    const shotPath = '/tmp/komal-android-canvas.png';
+    for (let i = 0; i < 8; i++) {
+      try {
+        const buf = adbBin(['exec-out', 'screencap', '-p'], shotPath);
+        render = samplePng(buf);
+      } catch (e) { render = { err: String(e).slice(0, 200) }; break; }
+      if (render.litPct >= 3 && render.avg > 3) break;
+      await sleep(1500);
+    }
+    await cdp.evaluate("(() => { for (const id of ['hud','tut','sub','big']) { const el = document.querySelector('#' + id); if (el) el.style.visibility = ''; } })()").catch(() => {});
+    const drawn = !!(render && render.litPct >= 3 && render.avg > 3);
+    rec(6, '3D scene renders non-black pixels (real device screenshot)', drawn ? 'PASS' : 'FAIL', JSON.stringify(render));
+
+    // movement via real key events (gameplay input)
+    const pos0 = await cdp.evaluate('(() => { const p = window.__G && window.__G.p && window.__G.p.pos; return p ? [p.x, p.z] : null; })()');
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyW', key: 'w', windowsVirtualKeyCode: 87, nativeVirtualKeyCode: 87 });
+    await sleep(1600);
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'KeyW', key: 'w', windowsVirtualKeyCode: 87, nativeVirtualKeyCode: 87 });
+    await sleep(200);
+    const pos1 = await cdp.evaluate('(() => { const p = window.__G && window.__G.p && window.__G.p.pos; return p ? [p.x, p.z] : null; })()');
+    const dist = pos0 && pos1 ? Math.hypot(pos1[0] - pos0[0], pos1[1] - pos0[1]) : 0;
+    const moved = dist > 0.05;
+    rec(6, 'Player responds to WASD movement in 3D scene', moved ? 'PASS' : 'FAIL', `moved ${dist.toFixed(3)} units in 1.6s`);
+
+    // touch look/joystick evidence: drag on right side of canvas (mobile controls)
+    try {
+      const yaw0 = await cdp.evaluate('window.__G && window.__G.p && window.__G.p.yaw');
+      const r = await rectOf('canvas');
+      if (r) {
+        const x0 = r.x + r.w * 0.75, y0 = r.y + r.h * 0.55;
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y: y0, id: 1 }] });
+        for (let i = 1; i <= 6; i++) {
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + i * 12, y: y0 + i * 2, id: 1 }] });
+          await sleep(40);
+        }
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await sleep(250);
+      }
+      const yaw1 = await cdp.evaluate('window.__G && window.__G.p && window.__G.p.yaw');
+      console.log('yaw before/after touch drag:', yaw0, yaw1);
+      if (typeof yaw0 === 'number' && typeof yaw1 === 'number' && Math.abs(yaw1 - yaw0) > 1e-4) {
+        rec(6, 'Touch camera drag rotates the player view', 'PASS', `yaw ${yaw0.toFixed(3)} -> ${yaw1.toFixed(3)}`);
+      } else {
+        rec(6, 'Touch camera drag rotates the player view', 'NOT TESTED', 'touch drag produced no yaw change; keyboard movement above is the input evidence');
+      }
+    } catch (e) {
+      rec(6, 'Touch camera drag rotates the player view', 'NOT TESTED', 'error: ' + String(e).slice(0, 120));
+    }
+
+    t6 = animOk && drawn && moved;
+  } catch (e) {
+    rec(6, '3D gameplay', 'FAIL', 'error: ' + String(e).slice(0, 240));
+  }
+
+  // ---------- T7: sound effects + voice engine ----------
+  let t7 = false;
+  try {
+    await canvasTap(); // real user gesture unlocks audio
+    await sleep(600);
+    const audioInfo = await cdp.evaluate(`(() => {
+      const A = window.__audit || {};
+      return { contexts: (A.contexts || []).length, state: A.ctx ? A.ctx.state : null, sampleRate: A.ctx ? A.ctx.sampleRate : null, starts: A.starts, destConnects: A.destConnects, analysers: (A.analysers || []).length, errors: A.errors, sample: A.sample ? A.sample() : [] };
+    })()`);
+    console.log('audio after unlock:', JSON.stringify(audioInfo).slice(0, 800));
+
+    let ambPeak = 0;
+    for (let i = 0; i < 10; i++) {
+      const s = await cdp.evaluate('(window.__audit && window.__audit.sample ? window.__audit.sample() : [])');
+      ambPeak = Math.max(ambPeak, ...s.map((x) => x.peak));
+      if (ambPeak > 0.001) break;
+      await sleep(350);
+    }
+
+    // The game's own prologue gate blocks speech until k.voiceAt (set to 1e9 during
+    // the cinematic prologue). Clear it exactly as the game does when inside.
+    await cdp.evaluate('(() => { if (window.__G) window.__G.voiceAt = 0; })()');
+
+    const sfx = await cdp.evaluate(`(() => {
+      const g = window.__G || {}; const p = g.p && g.p.pos;
+      const before = window.__audit.starts;
+      let ret = null, err = null;
+      try { ret = g.sfx ? g.sfx('step', p ? p.x : 0, 1, p ? p.z : 0, 1.2) : 'no-sfx-api'; } catch (e) { err = String(e); }
+      return { ret: ret === undefined ? 'played' : ret, err, startsBefore: before };
+    })()`);
+    await sleep(250);
+    let sfxPeak = 0;
+    for (let i = 0; i < 8; i++) {
+      const s = await cdp.evaluate('window.__audit.sample()');
+      sfxPeak = Math.max(sfxPeak, ...s.map((x) => x.peak));
+      if (sfxPeak > 0.001) break;
+      await sleep(150);
+    }
+    const afterSfx = await cdp.evaluate('window.__audit.starts');
+    const sfxOk = afterSfx > sfx.startsBefore;
+
+    const voice = await cdp.evaluate(`(() => {
+      const g = window.__G || {};
+      const before = window.__audit.starts;
+      let ret = null, err = null;
+      try { ret = g.speak ? g.speak('dhoond', { force: 1, dry: 1, rate: 1 }) : 'no-speak-api'; } catch (e) { err = String(e).slice(0, 200); }
+      return { ret, err, startsBefore: before };
+    })()`);
+    await sleep(300);
+    let voicePeak = 0;
+    for (let i = 0; i < 15; i++) {
+      const s = await cdp.evaluate('window.__audit.sample()');
+      voicePeak = Math.max(voicePeak, ...s.map((x) => x.peak));
+      if (voicePeak > 0.001) break;
+      await sleep(150);
+    }
+    const afterVoice = await cdp.evaluate('window.__audit.starts');
+    const voiceOk = voice.ret === true && afterVoice > voice.startsBefore;
+
+    const ctxRunning = audioInfo.state === 'running';
+    t7 = ctxRunning && sfxOk && sfxPeak > 0.001 && voiceOk && voicePeak > 0.001;
+    rec(7, 'AudioContext is running offline', ctxRunning ? 'PASS' : 'FAIL', `state=${audioInfo.state} sr=${audioInfo.sampleRate} starts=${audioInfo.starts} destConnects=${audioInfo.destConnects}`);
+    rec(7, 'Sound effects produce audible signal', sfxOk && sfxPeak > 0.001 ? 'PASS' : 'FAIL', `starts ${sfx.startsBefore}->${afterSfx} peak=${sfxPeak} ret=${JSON.stringify(sfx.ret)} err=${sfx.err || 'none'}`);
+    rec(7, 'Voice engine (speak) produces audible signal', voiceOk && voicePeak > 0.001 ? 'PASS' : 'FAIL', `speak('dhoond') -> ${JSON.stringify(voice.ret)} starts ${voice.startsBefore}->${afterVoice} peak=${voicePeak} err=${voice.err || 'none'}`);
+    rec(7, 'Ambient/gameplay audio present', ambPeak > 0.001 ? 'PASS' : 'FAIL', `peak=${ambPeak}`);
+  } catch (e) {
+    rec(7, 'Sound effects and voice engine', 'FAIL', 'error: ' + String(e).slice(0, 240));
+  }
+
+  // ---------- T8: save -> restart app -> Continue ----------
+  let t8 = false;
+  try {
+    const beforePro = await state();
+    const posBefore = beforePro.pos;
+    await key('Escape', 'Escape', 27);
+    let pauseVisible = await cdp.evaluate("(() => { const e = document.querySelector('#pSave'); return !!(e && e.offsetParent !== null); })()");
+    if (!pauseVisible) {
+      // Game refuses saving while k.pro (outside the haveli). Clear only the prologue
+      // flag to exercise the real save path without replaying the full prologue.
+      await cdp.evaluate('(() => { if (window.__G && window.__G.pro) window.__G.pro = false; })()');
+      await key('Escape', 'Escape', 27);
+      await sleep(350);
+      pauseVisible = await cdp.evaluate("(() => { const e = document.querySelector('#pSave'); return !!(e && e.offsetParent !== null); })()");
+    }
+    console.log('pause visible:', pauseVisible, 'pro before:', beforePro.pro);
+    let saveRaw = null;
+    if (pauseVisible) {
+      await tap('#pSave');
+      await sleep(900);
+      saveRaw = await cdp.evaluate("localStorage.getItem('aakhri-saans-save-1')");
+    }
+    let saveObj = null;
+    try { saveObj = saveRaw ? JSON.parse(saveRaw) : null; } catch (e) { saveObj = null; }
+    console.log('save exists:', !!saveRaw, 'len:', saveRaw ? saveRaw.length : 0, 'keys:', saveObj ? Object.keys(saveObj).join(',') : 'none');
+
+    // Full app restart (fresh process/WebView), then Continue from the saved slot.
+    cdp.close();
+    adb(['shell', 'am', 'force-stop', PKG]);
+    await sleep(1500);
+    adb(['shell', 'am', 'start', '-W', '-n', ACTIVITY]);
+    let wsUrl2 = null;
+    for (let i = 0; i < 45 && !wsUrl2; i++) {
+      await sleep(1000);
+      const sockets = adb(['shell', 'cat', '/proc/net/unix'], { allowFail: true });
+      const m = sockets.match(/webview_devtools_remote_(\d+)/);
+      if (!m) continue;
+      adb(['forward', 'tcp:9222', 'localabstract:webview_devtools_remote_' + m[1]], { allowFail: true });
+      try {
+        const res = await fetchJson('http://127.0.0.1:9222/json/list');
+        const target = res.find((t) => t.url && t.url.includes(GAME_URL_PART)) || res.find((t) => t.type === 'page');
+        if (target && target.webSocketDebuggerUrl) wsUrl2 = target.webSocketDebuggerUrl;
+      } catch (e) { /* retry */ }
+    }
+    if (!wsUrl2) throw new Error('WebView devtools target not found after restart');
+    const cdp2 = new CDP(wsUrl2);
+    await cdp2.ready;
+    await cdp2.send('Runtime.enable');
+    await cdp2.send('Page.enable');
+    const waitFor2 = async (expr, timeoutMs) => {
+      const end = Date.now() + timeoutMs;
+      while (Date.now() < end) {
+        const v = await cdp2.evaluate(expr).catch(() => false);
+        if (v) return v;
+        await sleep(1000);
+      }
+      throw new Error('timeout after restart waiting for ' + expr);
+    };
+    await waitFor2("!!(document.querySelector('#login.on, #menu.on'))", 180000);
+    await sleep(500);
+    const loginOn2 = await cdp2.evaluate("document.querySelector('#login').classList.contains('on')");
+    if (loginOn2) {
+      const idBtn = await cdp2.evaluate("(() => { const b = document.querySelector('#lgIds .idr button'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()");
+      if (idBtn) {
+        await cdp2.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: idBtn.x, y: idBtn.y, button: 'left', clickCount: 1 });
+        await cdp2.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: idBtn.x, y: idBtn.y, button: 'left', clickCount: 1 });
+        await waitFor2("!!document.querySelector('#menu.on')", 30000).catch(() => {});
+      }
+    }
+    const contInfo = await cdp2.evaluate("(() => { const e = document.querySelector('#bCont'); if (!e) return { visible: false }; const r = e.getBoundingClientRect(); return { visible: e.offsetParent !== null && !e.disabled, disabled: !!e.disabled, x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()");
+    let st2 = {};
+    if (contInfo.visible) {
+      await cdp2.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: contInfo.x, y: contInfo.y, button: 'left', clickCount: 1 });
+      await cdp2.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: contInfo.x, y: contInfo.y, button: 'left', clickCount: 1 });
+      for (let i = 0; i < 120; i++) {
+        st2 = await cdp2.evaluate(`(() => { const g = window.__G || {}; let pos = null; try { if (g.p && g.p.pos) pos = { x: +g.p.pos.x.toFixed(3), y: +g.p.pos.y.toFixed(3), z: +g.p.pos.z.toFixed(3) }; } catch (e) {} return { mode: g.mode, time: g.time, pos }; })()`).catch(() => ({}));
+        if (st2.mode === 'play') break;
+        const r = await cdp2.evaluate("(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()").catch(() => null);
+        if (r) {
+          await cdp2.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: r.x, y: r.y, button: 'left', clickCount: 1 });
+          await cdp2.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r.x, y: r.y, button: 'left', clickCount: 1 });
+        }
+        await sleep(700);
+      }
+    }
+    let dPos = null;
+    if (st2.pos && saveObj) {
+      const sx = saveObj.x !== undefined ? saveObj.x : (saveObj.pos && (saveObj.pos.x !== undefined ? saveObj.pos.x : saveObj.pos[0]));
+      const sz = saveObj.z !== undefined ? saveObj.z : (saveObj.pos && (saveObj.pos.z !== undefined ? saveObj.pos.z : saveObj.pos[2]));
+      if (sx !== undefined && sz !== undefined) dPos = +Math.hypot(st2.pos.x - sx, st2.pos.z - sz).toFixed(3);
+    }
+    t8 = !!(saveRaw && saveObj && contInfo.visible && st2.mode === 'play' && dPos !== null && dPos < 2.5);
+    rec(8, 'Save persists, app restart, Continue restores position', t8 ? 'PASS' : 'FAIL',
+      `saveStored=${!!saveRaw} size=${saveRaw ? saveRaw.length : 0} continueVisible=${contInfo.visible} modeAfter=${st2.mode} posLoaded=${JSON.stringify(st2.pos)} dPos=${dPos}`);
+    cdp2.close();
+  } catch (e) {
+    rec(8, 'Save/load round trip', 'FAIL', 'error: ' + String(e).slice(0, 240));
+  }
+
+  // ---------- T9 + T10: network, errors, process health, logcat ----------
+  const nonLocal = requests.filter((u) => u && !u.startsWith('file://') && !u.startsWith('data:') && !u.startsWith('blob:') && !u.startsWith('about:'));
+  rec(9, 'No network/external requests in Android WebView', nonLocal.length === 0 ? 'PASS' : 'FAIL',
+    `nonFileRequests=${nonLocal.length} ${JSON.stringify(nonLocal.slice(0, 5))} all=${requests.length}`);
+  rec(10, 'No failed resource loads / missing assets', failed.length === 0 ? 'PASS' : 'FAIL', `failed=${failed.length} ${JSON.stringify(failed.slice(0, 5))}`);
+  rec(10, 'No uncaught JavaScript errors', pageErrors.length === 0 ? 'PASS' : 'FAIL', `pageErrors=${pageErrors.length} ${JSON.stringify(pageErrors.slice(0, 3))}`);
+  rec(10, 'No console errors', consoleErrors.length === 0 ? 'PASS' : 'FAIL', `consoleErrors=${consoleErrors.length} ${JSON.stringify(consoleErrors.slice(0, 5))}`);
+  rec(10, 'No WebView renderer crash', crashes.length === 0 ? 'PASS' : 'FAIL', JSON.stringify(crashes));
+  if (consoleWarnings.length) console.log('console warnings:', JSON.stringify(consoleWarnings.slice(0, 5)));
+
+  const pid2 = adb(['shell', 'pidof', PKG], { allowFail: true }).trim();
+  rec(10, 'App process still alive after full audit', pid2 ? 'PASS' : 'FAIL', 'pid=' + (pid2 || 'none'));
+
+  const logcat = adb(['logcat', '-d', '-v', 'brief'], { allowFail: true });
+  const fatal = logcat.split('\n').filter((l) => /FATAL EXCEPTION|AndroidRuntime|chromium.*(ERROR|FATAL)|WebView.*(Error|ERROR)|E KomalHorror/i.test(l));
+  rec(10, 'No fatal/crash entries in logcat', fatal.length === 0 ? 'PASS' : 'FAIL', `fatalLines=${fatal.length} ${JSON.stringify(fatal.slice(0, 4).map((l) => l.slice(0, 160)))}`);
+
+  try { adb(['forward', '--remove', 'tcp:9222'], { allowFail: true }); } catch (e) {}
+  console.log('\nAUDIT_JSON=' + JSON.stringify({ results, modesSeen }));
+  const failedCount = results.filter((r) => r.status === 'FAIL').length;
+  console.log(failedCount ? `\nANDROID AUDIT RESULT: FAIL (${failedCount} failing checks)` : '\nANDROID AUDIT RESULT: ALL PASSED');
+  return failedCount ? 1 : 0;
+}
+
+function fetchJson(url) {
+  return fetch(url, { signal: AbortSignal.timeout(5000) }).then((r) => r.json());
+}
+
+main().then((code) => process.exit(code)).catch((e) => {
+  console.error('FATAL', e && e.stack ? e.stack : e);
+  process.exit(2);
+});

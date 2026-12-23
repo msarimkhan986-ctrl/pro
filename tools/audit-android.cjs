@@ -923,7 +923,6 @@ async function main() {
       await tap('#pSave');
       await sleep(1200);
       saveRaw = await cdp.evaluate("localStorage.getItem('aakhri-saans-save-1')");
-      console.log('pause save toast:', await cdp.evaluate("(() => { const e = document.querySelector('#toast, #hint, .toast'); return e ? e.textContent : null; })().catch?null:null"));
     }
     let saveObj = null;
     try { saveObj = saveRaw ? JSON.parse(saveRaw) : null; } catch (e) { saveObj = null; }

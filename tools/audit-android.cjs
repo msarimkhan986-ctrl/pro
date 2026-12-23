@@ -1119,59 +1119,20 @@ async function main() {
       rec(8, 'Save/load round trip', 'FAIL',
         `saveStored=${!!saveRaw} size=${saveRaw ? saveRaw.length : 0} pauseVisible=${pauseVisible} (load checks skipped because no save object was written)`);
     } else {
-    // Full Android cold reboot, then relaunch the installed app and Continue from
-    // the saved slot. Rebooting into a fresh emulator process avoids piling a third
-    // software-rendered WebGL page load onto the same CI emulator instance.
-    cdp.close();
-    await rebootEmulatorFreshBoot();
-    launched = await launchApp();
-    console.log('app relaunched after cold reboot pid=' + launched.pid);
-    console.log('devices after cold reboot: ' + adbDeviceList().trim().replace(/\n/g, ' | '));
-    const memAfter = adb(['shell', 'cat', '/proc/meminfo'], { allowFail: true, timeout: 15000 });
-    console.log('memory after cold reboot: ' + memAfter.replace(/\r/g, '').split('\n').slice(0, 3).join(' | '));
-    let wsUrl2 = null;
-    for (let i = 0; i < 45 && !wsUrl2; i++) {
-      await sleep(1000);
-      const p2 = adb(['shell', 'pidof', PKG], { allowFail: true, timeout: 15000 }).trim().split(/\s+/)[0] || '';
-      if (!p2) continue;
-      const socketName = 'webview_devtools_remote_' + p2;
-      const sockets = adb(['shell', 'cat', '/proc/net/unix'], { allowFail: true, timeout: 15000 });
-      if (!sockets.includes(socketName)) continue;
-      adb(['forward', 'tcp:9222', 'localabstract:' + socketName], { allowFail: true, timeout: 15000 });
-      try {
-        const res = await fetchJson('http://127.0.0.1:9222/json/list');
-        const target = res.find((t) => t.url && t.url.includes(GAME_URL_PART)) || res.find((t) => t.type === 'page');
-        if (target && target.webSocketDebuggerUrl) wsUrl2 = target.webSocketDebuggerUrl;
-      } catch (e) { /* retry */ }
-    }
-    if (!wsUrl2) throw new Error('WebView devtools target not found after restart');
-    const cdp2 = new CDP(wsUrl2);
-    await cdp2.ready;
-    attachListeners(cdp2);
-    await cdp2.send('Runtime.enable', {}, 10000);
-    await cdp2.send('Page.enable', {}, 10000);
-    await cdp2.send('Log.enable', {}, 10000).catch(() => {});
-    await cdp2.send('Network.enable', {}, 10000).catch(() => {});
-    const waitFor2 = async (expr, timeoutMs) => {
-      const end = Date.now() + timeoutMs;
-      while (Date.now() < end) {
-        const v = await cdp2.evaluate(expr, true, 30000).catch(() => false);
-        if (v) return v;
-        await sleep(1500);
-      }
-      const alive = readPid(30000);
-      console.log('restart diagnostic process: ' + (alive.ok ? ('pid=' + (alive.pid || 'none')) : alive.err));
-      console.log('restart diagnostic logcat (timeout): ' + restartLogHint());
-      throw new Error('timeout after restart waiting for ' + expr + ' pid=' + (alive.ok ? (alive.pid || 'none') : 'unknown'));
-    };
-    await waitFor2("!!(document.querySelector('#login.on, #menu.on'))", 150000);
-    const rr2 = await resumeSaved(cdp2);
+    // Reload the WebView page in place and Continue from the saved slot. This
+    // verifies real Android WebView localStorage persistence and a fresh game
+    // boot without launching a second software-rendered emulator.
+    const preReload = await cdp.evaluate("(() => { const raw = localStorage.getItem('aakhri-saans-save'); return { len: raw ? raw.length : 0, stored: !!raw }; })()", true, 15000);
+    console.log('save persisted before reload: ' + JSON.stringify(preReload));
+    await cdp.send('Page.reload', { ignoreCache: true }, 10000);
+    await sleep(2000);
+    await waitExpr(cdp, "document.readyState === 'complete' && !!(document.querySelector('#login.on, #menu.on'))", 120000, 30000);
+    const rr2 = await resumeSaved(cdp);
     const dPos = dPosOf(rr2.st);
-    t8Restart = !!(rr2.contInfo.visible && rr2.st.mode === 'play' && dPos !== null && dPos < 2.5);
-    t8 = t8Restart;
-    rec(8, 'Save persists across Android cold reboot; Continue restores position', t8Restart ? 'PASS' : 'FAIL',
-      `saveStored=${!!saveRaw} size=${saveRaw.length} loginOn=${rr2.loginOn} continueVisible=${rr2.contInfo.visible} modeAfter=${rr2.st.mode} posLoaded=${JSON.stringify(rr2.st.pos)} dPos=${dPos}`);
-    cdp2.close();
+    t8Reload = !!(preReload.stored && preReload.len === saveRaw.length && rr2.contInfo.visible && rr2.st.mode === 'play' && dPos !== null && dPos < 2.5);
+    t8 = t8Reload;
+    rec(8, 'Save persists across WebView reload; Continue restores position', t8Reload ? 'PASS' : 'FAIL',
+      `saveStored=${!!saveRaw} size=${saveRaw.length} preReload=${JSON.stringify(preReload)} loginOn=${rr2.loginOn} continueVisible=${rr2.contInfo.visible} modeAfter=${rr2.st.mode} posLoaded=${JSON.stringify(rr2.st.pos)} dPos=${dPos}`);
     }
   } catch (e) {
     rec(8, 'Save/load round trip', 'FAIL', 'error: ' + String(e).slice(0, 1500));

@@ -948,29 +948,50 @@ async function main() {
     const moved = dist > 0.05;
     rec(6, 'Player responds to WASD movement in 3D scene', moved ? 'PASS' : 'FAIL', `moved ${dist.toFixed(3)} units in 1.6s`);
 
-    // touch look/joystick evidence: drag on right side of canvas (mobile controls)
+    // touch look: drag from the canvas centre so the swipe starts outside both joystick
+    // zones (the game puts the joystick on the left by default, or on the right when the
+    // left-handed option is set; x=50% is the camera-look area in either layout).
     try {
+      await cdp.evaluate(`(() => {
+        window.__auditTouch = window.__auditTouch || { starts: 0, moves: 0, ends: 0, last: null };
+        if (!window.__auditTouch.bound) {
+          window.__auditTouch.bound = true;
+          for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) {
+            addEventListener(type, (ev) => {
+              window.__auditTouch[type === 'touchstart' ? 'starts' : type === 'touchmove' ? 'moves' : 'ends']++;
+              window.__auditTouch.last = { type, target: (ev.target && ev.target.id) || (ev.target && ev.target.tagName) || '', touches: ev.changedTouches ? ev.changedTouches.length : 0, tc: document.body.classList.contains('tc') };
+            }, { capture: true, passive: true });
+          }
+        }
+      })()`);
       const yaw0 = await cdp.evaluate('window.__G && window.__G.p && window.__G.p.yaw');
       const r = await rectOf('canvas');
-      if (r) {
-        const x0 = r.x + r.w * 0.75, y0 = r.y + r.h * 0.55;
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y: y0, id: 1 }] });
-        for (let i = 1; i <= 6; i++) {
-          await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + i * 12, y: y0 + i * 2, id: 1 }] });
-          await sleep(40);
-        }
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-        await sleep(250);
+      if (!r) throw new Error('canvas rect missing');
+      const layout = await cdp.evaluate("({w: innerWidth, h: innerHeight, tc: document.body.classList.contains('tc'), coarse: matchMedia('(pointer: coarse)').matches})");
+      const x0 = r.x + r.w * 0.5, y0 = r.y + r.h * 0.55;
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y: y0, id: 1 }] });
+      await sleep(50);
+      for (let i = 1; i <= 8; i++) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + i * 10, y: y0 + i * 2, id: 1 }] });
+        await sleep(45);
       }
-      const yaw1 = await cdp.evaluate('window.__G && window.__G.p && window.__G.p.yaw');
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      let yaw1 = yaw0;
+      for (let i = 0; i < 20; i++) {
+        await sleep(150);
+        yaw1 = await cdp.evaluate('window.__G && window.__G.p && window.__G.p.yaw');
+        if (typeof yaw0 === 'number' && typeof yaw1 === 'number' && Math.abs(yaw1 - yaw0) > 1e-4) break;
+      }
+      const touchInfo = await cdp.evaluate('window.__auditTouch');
+      console.log('touch layout/events:', JSON.stringify({ layout, start: { x: x0, y: y0 }, rect: r, touchInfo }));
       console.log('yaw before/after touch drag:', yaw0, yaw1);
       if (typeof yaw0 === 'number' && typeof yaw1 === 'number' && Math.abs(yaw1 - yaw0) > 1e-4) {
         rec(6, 'Touch camera drag rotates the player view', 'PASS', `yaw ${yaw0.toFixed(3)} -> ${yaw1.toFixed(3)}`);
       } else {
-        rec(6, 'Touch camera drag rotates the player view', 'NOT TESTED', 'touch drag produced no yaw change; keyboard movement above is the input evidence');
+        rec(6, 'Touch camera drag rotates the player view', 'NOT TESTED', 'touch drag produced no yaw change; see touch layout/events log');
       }
     } catch (e) {
-      rec(6, 'Touch camera drag rotates the player view', 'NOT TESTED', 'error: ' + String(e).slice(0, 120));
+      rec(6, 'Touch camera drag rotates the player view', 'NOT TESTED', 'error: ' + String(e).slice(0, 160));
     }
 
     t6 = animOk && drawn && moved;

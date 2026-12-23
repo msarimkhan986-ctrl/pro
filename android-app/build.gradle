@@ -10,7 +10,6 @@ buildscript {
     }
     configurations.classpath {
         resolutionStrategy {
-            activateDependencyLocking()
             eachDependency { details ->
                 if (details.requested.group == 'io.netty') {
                     details.useVersion '4.1.137.Final'

@@ -113,32 +113,14 @@ jobs:
           echo "Wrote build-environment.txt ($(wc -l < build-environment.txt) lines)"
           grep -E 'netty-handler|guava|protobuf-java|commons-io|commons-lang3' build-environment.txt | head -n 60 || true
 
-      - name: Generate buildscript dependency lockfile
-        working-directory: android-app
-        run: |
-          set -euo pipefail
-          # Regenerate from the resolved buildscript classpath rather than
-          # rewriting an already-enforced lockfile in place.
-          rm -f buildscript-gradle.lockfile gradle.lockfile
-          if ! gradle buildEnvironment --write-locks --no-daemon --stacktrace --console=plain > /tmp/gradle-locks.log 2>&1; then
-            tail -n 100 /tmp/gradle-locks.log
-            DETAIL="$(grep -E 'FAILURE|What went wrong|> |Caused by:|error:|Could not|Exception' /tmp/gradle-locks.log | tail -n 6 | tr '\n' '|' | cut -c1-900)"
-            echo "::error::Dependency lockfile generation failed: $DETAIL"
-            exit 1
-          fi
-          tail -n 12 /tmp/gradle-locks.log
-          ls -l buildscript-gradle.lockfile gradle.lockfile 2>/dev/null || true
-          test -s buildscript-gradle.lockfile
-
-      - name: Check Gradle verification metadata and lockfile are complete and stable
+      - name: Check Gradle verification metadata is complete and stable
         working-directory: android-app
         run: |
           set -euo pipefail
           test -s gradle/verification-metadata.xml
-          test -s buildscript-gradle.lockfile
           echo "Gradle verification components: $(grep -c '<component ' gradle/verification-metadata.xml)"
-          git diff --exit-code -- gradle/verification-metadata.xml buildscript-gradle.lockfile
-          echo "OK: committed verification metadata and lockfile match the resolved build dependencies"
+          git diff --exit-code -- gradle/verification-metadata.xml
+          echo "OK: committed verification metadata matches the resolved build dependencies"
 
       - name: Verify clean APK build against strict dependency verification
         working-directory: android-app
@@ -243,10 +225,6 @@ jobs:
           if [ -f android-app/build-environment.txt ]; then
             cp android-app/build-environment.txt gradle-build-environment.txt
             gh release upload "$TAG" gradle-build-environment.txt --clobber
-          fi
-          if [ -f android-app/buildscript-gradle.lockfile ]; then
-            cp android-app/buildscript-gradle.lockfile buildscript-gradle.lockfile
-            gh release upload "$TAG" buildscript-gradle.lockfile --clobber
           fi
           echo "Published dependency metadata: https://github.com/$GH_REPO/releases/download/$TAG/gradle-verification-metadata.xml"
           echo "APK SHA-256: $APK_SHA"

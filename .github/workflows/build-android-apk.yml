@@ -13,6 +13,7 @@ on:
   push:
     paths:
       - "android-app/**"
+      - "tools/audit-android.cjs"
       - ".github/workflows/build-android-apk.yml"
 
 permissions:
@@ -281,7 +282,7 @@ jobs:
           IMAGE="system-images;android-34;google_apis;x86_64"
           if [ ! -x "$EMULATOR" ] || [ ! -d "$SDK/system-images/android-34/google_apis/x86_64" ] || [ ! -x "$SDK/platform-tools/adb" ]; then
             log "Installing missing Android emulator component(s) via sdkmanager"
-            yes | "$SDKM" "platform-tools" "emulator" "$IMAGE" >> "$DIAG" 2>&1 || true
+            yes | timeout 600s "$SDKM" "platform-tools" "emulator" "$IMAGE" >> "$DIAG" 2>&1 || true
           fi
           ADB="$(command -v adb || true)"
           if [ -z "$ADB" ]; then ADB="$SDK/platform-tools/adb"; fi
@@ -289,7 +290,7 @@ jobs:
 
           "$EMULATOR" -accel-check 2>&1 | tee -a "$DIAG" || true
           rm -rf "$ANDROID_AVD_HOME/komal_api34.avd" "$ANDROID_AVD_HOME/komal_api34.ini" 2>/dev/null || true
-          echo "no" | "$AVDMANAGER" create avd --force --name komal_api34 --package "$IMAGE" --device pixel_5 >> "$DIAG" 2>&1
+          echo "no" | timeout 120s "$AVDMANAGER" create avd --force --name komal_api34 --package "$IMAGE" --device pixel_5 >> "$DIAG" 2>&1
           if [ $? -ne 0 ] || [ -z "$AVDMANAGER" ]; then
             log "AVD creation failed (avdmanager='$AVDMANAGER')"
             cp "$DIAG" ANDROID_EMULATOR_AUDIT.txt
@@ -315,12 +316,18 @@ jobs:
 
           BOOT=0
           STATE=""
+          BOOT_START=$(date +%s)
           for i in $(seq 1 150); do
-            STATE=$("$ADB" get-state 2>/dev/null | tr -d '\r' || true)
-            BOOT=$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+            # Bound every adb call so a wedged adb server cannot hang the step.
+            STATE=$(timeout 10s "$ADB" get-state 2>/dev/null | tr -d '\r' || true)
+            BOOT=$(timeout 10s "$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
             if [ "$BOOT" = "1" ] && [ "$STATE" = "device" ]; then break; fi
             if ! kill -0 "$EMU_PID" 2>/dev/null; then
               log "Emulator process exited early at wait iteration $i"
+              break
+            fi
+            if [ $(( $(date +%s) - BOOT_START )) -gt 600 ]; then
+              log "Boot wait exceeded 600s at i=$i state=$STATE boot=$BOOT"
               break
             fi
             if [ $((i % 15)) -eq 0 ]; then log "boot wait i=$i state=$STATE boot=$BOOT"; fi

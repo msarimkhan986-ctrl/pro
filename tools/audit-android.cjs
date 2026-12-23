@@ -154,6 +154,14 @@ class CDP {
         if (msg.error) p.reject(new Error('CDP error: ' + JSON.stringify(msg.error).slice(0, 300)));
         else p.resolve(msg.result);
       } else if (msg.method) {
+        if (msg.method === 'Page.javascriptDialogOpening') {
+          // WebView JS dialogs (including beforeunload while in play mode) block
+          // CDP navigation commands like Page.reload until they are answered.
+          try {
+            const handled = this.send('Page.handleJavaScriptDialog', { accept: true });
+            if (handled && handled.catch) handled.catch(() => {});
+          } catch (e) { /* ignore: dialog may have closed itself */ }
+        }
         const list = this.listeners.get(msg.method) || [];
         for (const fn of list) { try { fn(msg.params); } catch (e) { /* ignore listener errors */ } }
       }

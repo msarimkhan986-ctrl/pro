@@ -306,7 +306,7 @@ jobs:
           log "emulator -list-avds:"
           "$EMULATOR" -list-avds 2>&1 | tee -a "$DIAG" || true
 
-          nohup env ANDROID_USER_HOME="$ANDROID_USER_HOME" ANDROID_AVD_HOME="$ANDROID_AVD_HOME" "$EMULATOR" -avd komal_api34 -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -no-audio -camera-back none > emulator-launch.log 2>&1 &
+          nohup env ANDROID_USER_HOME="$ANDROID_USER_HOME" ANDROID_AVD_HOME="$ANDROID_AVD_HOME" "$EMULATOR" -avd komal_api34 -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -no-audio -camera-back none -memory 4096 -cores 4 > emulator-launch.log 2>&1 &
           EMU_PID=$!
           cleanup() {
             timeout --signal=KILL 12s "$ADB" emu kill >/dev/null 2>&1 || true
@@ -363,8 +363,8 @@ jobs:
             cat "$DIAG" >> ANDROID_EMULATOR_AUDIT.txt 2>/dev/null || true
           fi
           log "audit report size: $(wc -c < ANDROID_EMULATOR_AUDIT.txt) bytes"
-          timeout 30s "$ADB" logcat -d -v brief > ANDROID_EMULATOR_LOGCAT.txt 2>/dev/null || true
-          timeout 30s "$ADB" exec-out screencap -p > ANDROID_EMULATOR_FINAL_SCREEN.png 2>/dev/null || true
+          timeout 25s "$ADB" logcat -d -t 2500 -v brief > ANDROID_EMULATOR_LOGCAT.txt 2>/dev/null || true
+          timeout 25s "$ADB" exec-out screencap -p > ANDROID_EMULATOR_FINAL_SCREEN.png 2>/dev/null || true
           exit "$STATUS"
 
       - name: Upload on-Android audit report artifact

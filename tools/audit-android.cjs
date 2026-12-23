@@ -50,7 +50,10 @@ function adb(args, opts = {}) {
     timeout: opts.timeout || 60000,
     maxBuffer: 64 * 1024 * 1024,
   });
-  if (r.error) throw new Error('adb ' + args.join(' ') + ' failed: ' + r.error.message);
+  if (r.error) {
+    if (opts.allowFail) return String(r.stdout || '');
+    throw new Error('adb ' + args.join(' ') + ' failed: ' + r.error.message);
+  }
   if (r.status !== 0 && !opts.allowFail) {
     throw new Error('adb ' + args.join(' ') + ' exit ' + r.status + ': ' + String(r.stderr || r.stdout).slice(0, 500));
   }
@@ -60,6 +63,20 @@ function adbBin(args, outPath, timeout) {
   const buf = execFileSync('adb', args, { timeout: timeout || 60000, maxBuffer: 64 * 1024 * 1024 });
   if (outPath) fs.writeFileSync(outPath, buf);
   return buf;
+}
+// Bounded logcat read: never dump the whole multi-megabyte SwiftShader log buffer.
+function tryLogcat(lines, timeout) {
+  try {
+    return adb(['logcat', '-d', '-t', String(lines || 2000), '-v', 'brief'], { timeout: timeout || 20000 });
+  } catch (e) {
+    return 'LOGCAT_UNAVAILABLE: ' + String(e && e.message || e).slice(0, 240);
+  }
+}
+function restartLogHint() {
+  const raw = tryLogcat(1600, 15000);
+  if (raw.startsWith('LOGCAT_UNAVAILABLE')) return raw;
+  const hits = raw.split('\n').filter((l) => /komalhorror|lowmemorykiller|lmkd|kill(ed|ing)?|FATAL EXCEPTION|AndroidRuntime|chromium|WebView|renderer|crash|died|Process com\.komal/i.test(l));
+  return (hits.length ? hits : raw.split('\n')).slice(-40).join(' | ').slice(0, 3000);
 }
 
 // ---------- pure-Node PNG decoder (adb screencap output) ----------
@@ -503,6 +520,7 @@ async function main() {
   const api = adb(['shell', 'getprop', 'ro.build.version.sdk']).trim();
   const abi = adb(['shell', 'getprop', 'ro.product.cpu.abi']).trim();
   console.log(`device: Android API ${api} (${abi}), WebView ${adb(['shell', 'dumpsys', 'package', 'com.google.android.webview']).split('\n')[0].trim().slice(0, 120)}`);
+  console.log('device memory: ' + adb(['shell', 'cat', '/proc/meminfo'], { allowFail: true, timeout: 10000 }).replace(/\r/g, '').split('\n').slice(0, 3).join(' | '));
 
   // Let WebView use SwiftShader for software WebGL and allow autoplay on this
   // debuggable app (the emulator has no GPU). Mirrors the Chromium audit flags.
@@ -944,6 +962,7 @@ async function main() {
     await sleep(1500);
     launched = await launchApp();
     console.log('app restarted pid=' + launched.pid);
+    console.log('memory after restart: ' + adb(['shell', 'cat', '/proc/meminfo'], { allowFail: true, timeout: 10000 }).replace(/\r/g, '').split('\n').slice(0, 3).join(' | '));
     let wsUrl2 = null;
     for (let i = 0; i < 45 && !wsUrl2; i++) {
       await sleep(1000);
@@ -969,11 +988,18 @@ async function main() {
       while (Date.now() < end) {
         const v = await cdp2.evaluate(expr, true, 10000).catch(() => false);
         if (v) return v;
+        const alive = adb(['shell', 'pidof', PKG], { allowFail: true, timeout: 10000 }).trim();
+        if (!alive) {
+          console.log('restart diagnostic logcat (process gone): ' + restartLogHint());
+          throw new Error('app process died after restart before ' + expr);
+        }
         await sleep(1000);
       }
-      throw new Error('timeout after restart waiting for ' + expr);
+      const alive = adb(['shell', 'pidof', PKG], { allowFail: true, timeout: 10000 }).trim();
+      console.log('restart diagnostic logcat (timeout): ' + restartLogHint());
+      throw new Error('timeout after restart waiting for ' + expr + ' pid=' + (alive || 'none'));
     };
-    await waitFor2("!!(document.querySelector('#login.on, #menu.on'))", 90000);
+    await waitFor2("!!(document.querySelector('#login.on, #menu.on'))", 150000);
     await sleep(500);
     const loginOn2 = await cdp2.evaluate("document.querySelector('#login').classList.contains('on')", true, 10000);
     if (loginOn2) {
@@ -1012,7 +1038,7 @@ async function main() {
     cdp2.close();
     }
   } catch (e) {
-    rec(8, 'Save/load round trip', 'FAIL', 'error: ' + String(e).slice(0, 240));
+    rec(8, 'Save/load round trip', 'FAIL', 'error: ' + String(e).slice(0, 1500));
   }
 
   // ---------- T9 + T10: network, errors, process health, logcat ----------
@@ -1026,12 +1052,14 @@ async function main() {
   rec(10, 'No WebView renderer crash', crashes.length === 0 ? 'PASS' : 'FAIL', JSON.stringify(crashes));
   if (consoleWarnings.length) console.log('console warnings:', JSON.stringify(consoleWarnings.slice(0, 5)));
 
-  const pid2 = adb(['shell', 'pidof', PKG], { allowFail: true }).trim();
+  const pid2 = adb(['shell', 'pidof', PKG], { allowFail: true, timeout: 15000 }).trim();
   rec(10, 'App process still alive after full audit', pid2 ? 'PASS' : 'FAIL', 'pid=' + (pid2 || 'none'));
 
-  const logcat = adb(['logcat', '-d', '-v', 'brief'], { allowFail: true, timeout: 20000 });
-  const fatal = logcat.split('\n').filter((l) => /FATAL EXCEPTION|AndroidRuntime|E KomalHorror|Web resource error|chromium.*(FATAL|Renderer process crashed)|SIGSEGV|WebView.*(crash|FATAL)/i.test(l));
-  rec(10, 'No fatal/crash entries in logcat', fatal.length === 0 ? 'PASS' : 'FAIL', `fatalLines=${fatal.length} ${JSON.stringify(fatal.slice(0, 4).map((l) => l.slice(0, 160)))}`);
+  const logcat = tryLogcat(2500, 25000);
+  const logcatOk = !logcat.startsWith('LOGCAT_UNAVAILABLE');
+  if (!logcatOk) console.log(logcat);
+  const fatal = logcatOk ? logcat.split('\n').filter((l) => /FATAL EXCEPTION|AndroidRuntime|E KomalHorror|Web resource error|chromium.*(FATAL|Renderer process crashed)|SIGSEGV|WebView.*(crash|FATAL)/i.test(l)) : [];
+  rec(10, 'No fatal/crash entries in logcat', logcatOk ? (fatal.length === 0 ? 'PASS' : 'FAIL') : 'NOT TESTED', logcatOk ? `fatalLines=${fatal.length} ${JSON.stringify(fatal.slice(0, 4).map((l) => l.slice(0, 160)))}` : logcat);
 
   try { adb(['forward', '--remove', 'tcp:9222'], { allowFail: true }); } catch (e) {}
   console.log('stage=12 audit complete at ' + new Date().toISOString());

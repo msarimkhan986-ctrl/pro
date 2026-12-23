@@ -1045,9 +1045,13 @@ function fetchJson(url) {
   });
 }
 
-main().then((code) => process.exit(code)).catch((e) => {
-  const msg = 'FATAL ' + (e && e.stack ? e.stack : String(e));
-  console.error(msg);
-  console.log(msg);
-  process.exit(2);
-});
+if (require.main === module) {
+  main().then((code) => process.exit(code)).catch((e) => {
+    const msg = 'FATAL ' + (e && e.stack ? e.stack : String(e));
+    console.error(msg);
+    console.log(msg);
+    process.exit(2);
+  });
+}
+
+module.exports = { CDP, CDPWebSocket, fetchJson };

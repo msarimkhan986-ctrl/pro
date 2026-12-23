@@ -180,3 +180,90 @@ jobs:
           fi
           echo "APK SHA-256: $APK_SHA"
           echo "Direct download: https://github.com/$GH_REPO/releases/download/$TAG/$ASSET"
+
+  # Real on-device verification: boots an Android 34 emulator on the GitHub runner,
+  # installs the freshly built debug APK and drives the actual WebView over Chrome
+  # DevTools Protocol (tools/audit-android.cjs). Tests Game ID, New Game, 3D render +
+  # WASD input, sound + eSpeak NG voice, save -> app restart -> Continue, network
+  # isolation, JS errors, process health and logcat. Results are published as a
+  # GitHub Release asset (direct download) and as a workflow artifact.
+  emulator-audit:
+    needs: build-apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node 24 (built-in WebSocket for CDP)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Download built APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: Komal-Horror-5.6-debug-apk
+          path: apk
+
+      - name: Enable KVM for hardware-accelerated emulator
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Run emulator and full on-Android audit
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio -camera-back none
+          disable-animations: true
+          script: |
+            set -uo pipefail
+            APK="$(find apk -name '*.apk' | head -n 1)"
+            echo "APK under test: $APK"
+            adb devices
+            adb shell getprop ro.build.version.release
+            STATUS=0
+            node tools/audit-android.cjs --apk "$APK" --report ANDROID_EMULATOR_AUDIT.txt || STATUS=$?
+            echo "audit exit status: $STATUS"
+            adb logcat -d -v brief > ANDROID_EMULATOR_LOGCAT.txt || true
+            adb shell screencap -p > ANDROID_EMULATOR_FINAL_SCREEN.png 2>/dev/null || true
+            exit "$STATUS"
+
+      - name: Upload on-Android audit report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Komal-Horror-5.6-android-audit-report
+          path: |
+            ANDROID_EMULATOR_AUDIT.txt
+            ANDROID_EMULATOR_LOGCAT.txt
+            ANDROID_EMULATOR_FINAL_SCREEN.png
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Publish on-Android audit report as Release asset
+        if: always() && github.ref == 'refs/heads/appjet'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          TAG="komal-horror-5.6-apk"
+          if [ -f ANDROID_EMULATOR_AUDIT.txt ]; then
+            gh release upload "$TAG" ANDROID_EMULATOR_AUDIT.txt --clobber && \
+              echo "Published report: https://github.com/$GH_REPO/releases/download/$TAG/ANDROID_EMULATOR_AUDIT.txt"
+          else
+            echo "No audit report file was produced"
+          fi
+          if [ -f ANDROID_EMULATOR_LOGCAT.txt ]; then
+            gh release upload "$TAG" ANDROID_EMULATOR_LOGCAT.txt --clobber || true
+          fi

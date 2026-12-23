@@ -242,37 +242,98 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm
 
-      - name: Run emulator and full on-Android audit
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          profile: pixel_5
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio -camera-back none
-          disable-animations: true
-          script: |
-            set -uo pipefail
-            APK="${APK_PATH:-}"
-            if [ -z "$APK" ] || [ ! -s "$APK" ]; then
-              echo "::error::APK_PATH is empty or missing: '$APK'"
-              cp ANDROID_EMULATOR_PREFLIGHT.txt ANDROID_EMULATOR_AUDIT.txt 2>/dev/null || true
-              exit 2
+      - name: Boot emulator, install APK and run full on-Android audit
+        run: |
+          set -uo pipefail
+          DIAG=ANDROID_EMULATOR_DIAGNOSTICS.txt
+          : > "$DIAG"
+          log() { echo "$*" | tee -a "$DIAG"; }
+
+          APK="${APK_PATH:-}"
+          if [ -z "$APK" ] || [ ! -s "$APK" ]; then
+            log "APK_PATH is empty or missing: '$APK'"
+            cp ANDROID_EMULATOR_PREFLIGHT.txt "$DIAG" 2>/dev/null || true
+            cp "$DIAG" ANDROID_EMULATOR_AUDIT.txt
+            exit 2
+          fi
+          log "APK under test: $APK"
+          ls -l "$APK" | tee -a "$DIAG"
+          log "KVM device: $(ls -l /dev/kvm 2>&1 || true)"
+
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          log "Android SDK: $SDK"
+          SDKM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKM" ]; then SDKM="$(command -v sdkmanager || true)"; fi
+          EMULATOR="$SDK/emulator/emulator"
+          AVDMANAGER="$SDK/cmdline-tools/latest/bin/avdmanager"
+          if [ ! -x "$AVDMANAGER" ]; then AVDMANAGER="$(command -v avdmanager || true)"; fi
+          export PATH="$SDK/platform-tools:$SDK/emulator:$PATH"
+
+          IMAGE="system-images;android-34;google_apis;x86_64"
+          if [ ! -x "$EMULATOR" ] || [ ! -d "$SDK/system-images/android-34/google_apis/x86_64" ] || [ ! -x "$SDK/platform-tools/adb" ]; then
+            log "Installing missing Android emulator component(s) via sdkmanager"
+            yes | "$SDKM" "platform-tools" "emulator" "$IMAGE" >> "$DIAG" 2>&1 || true
+          fi
+          ADB="$(command -v adb || true)"
+          if [ -z "$ADB" ]; then ADB="$SDK/platform-tools/adb"; fi
+          log "adb=$ADB emulator=$EMULATOR avdmanager=$AVDMANAGER"
+
+          "$EMULATOR" -accel-check 2>&1 | tee -a "$DIAG" || true
+          echo "no" | "$AVDMANAGER" create avd --force --name komal_api34 --package "$IMAGE" --device pixel_5 >> "$DIAG" 2>&1
+          if [ $? -ne 0 ] || [ -z "$AVDMANAGER" ]; then
+            log "AVD creation failed (avdmanager='$AVDMANAGER')"
+            cp "$DIAG" ANDROID_EMULATOR_AUDIT.txt
+            exit 2
+          fi
+          log "AVD komal_api34 created"
+
+          nohup "$EMULATOR" -avd komal_api34 -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -no-audio -camera-back none > emulator-launch.log 2>&1 &
+          EMU_PID=$!
+          cleanup() {
+            "$ADB" emu kill >/dev/null 2>&1 || true
+            kill "$EMU_PID" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          BOOT=0
+          STATE=""
+          for i in $(seq 1 150); do
+            STATE=$("$ADB" get-state 2>/dev/null | tr -d '\r' || true)
+            BOOT=$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+            if [ "$BOOT" = "1" ] && [ "$STATE" = "device" ]; then break; fi
+            if ! kill -0 "$EMU_PID" 2>/dev/null; then
+              log "Emulator process exited early at wait iteration $i"
+              break
             fi
-            echo "APK under test: $APK"
-            ls -l "$APK"
-            adb devices || true
-            adb shell getprop ro.build.version.release || true
-            STATUS=0
-            node tools/audit-android.cjs --apk "$APK" --report ANDROID_EMULATOR_AUDIT.txt || STATUS=$?
-            echo "audit exit status: $STATUS"
-            if [ ! -s ANDROID_EMULATOR_AUDIT.txt ]; then
-              echo "audit harness exited $STATUS without writing a report" > ANDROID_EMULATOR_AUDIT.txt
-              cat ANDROID_EMULATOR_PREFLIGHT.txt >> ANDROID_EMULATOR_AUDIT.txt 2>/dev/null || true
-            fi
-            adb logcat -d -v brief > ANDROID_EMULATOR_LOGCAT.txt || true
-            adb exec-out screencap -p > ANDROID_EMULATOR_FINAL_SCREEN.png 2>/dev/null || true
-            exit "$STATUS"
+            if [ $((i % 15)) -eq 0 ]; then log "boot wait i=$i state=$STATE boot=$BOOT"; fi
+            sleep 2
+          done
+          log "Boot wait finished: state=$STATE boot=$BOOT"
+          if [ "$BOOT" != "1" ] || [ "$STATE" != "device" ]; then
+            log "Emulator did not boot; tail of emulator-launch.log:"
+            tail -n 120 emulator-launch.log 2>&1 | tee -a "$DIAG" || true
+            cp "$DIAG" ANDROID_EMULATOR_AUDIT.txt
+            exit 2
+          fi
+
+          "$ADB" shell settings put global window_animation_scale 0 >/dev/null 2>&1 || true
+          "$ADB" shell settings put global transition_animation_scale 0 >/dev/null 2>&1 || true
+          "$ADB" shell settings put global animator_duration_scale 0 >/dev/null 2>&1 || true
+          "$ADB" shell wm dismiss-keyguard >/dev/null 2>&1 || true
+          "$ADB" shell input keyevent 3 >/dev/null 2>&1 || true
+          log "Device ready: Android $( "$ADB" shell getprop ro.build.version.release 2>/dev/null | tr -d '\r' )"
+          "$ADB" devices | tee -a "$DIAG" || true
+
+          STATUS=0
+          node tools/audit-android.cjs --apk "$APK" --report ANDROID_EMULATOR_AUDIT.txt || STATUS=$?
+          log "audit exit status: $STATUS"
+          if [ ! -s ANDROID_EMULATOR_AUDIT.txt ]; then
+            echo "audit harness exited $STATUS without writing a report" > ANDROID_EMULATOR_AUDIT.txt
+            cat "$DIAG" >> ANDROID_EMULATOR_AUDIT.txt 2>/dev/null || true
+          fi
+          "$ADB" logcat -d -v brief > ANDROID_EMULATOR_LOGCAT.txt || true
+          "$ADB" exec-out screencap -p > ANDROID_EMULATOR_FINAL_SCREEN.png 2>/dev/null || true
+          exit "$STATUS"
 
       - name: Upload on-Android audit report artifact
         if: always()
@@ -284,6 +345,8 @@ jobs:
             ANDROID_EMULATOR_LOGCAT.txt
             ANDROID_EMULATOR_FINAL_SCREEN.png
             ANDROID_EMULATOR_PREFLIGHT.txt
+            ANDROID_EMULATOR_DIAGNOSTICS.txt
+            emulator-launch.log
           if-no-files-found: warn
           retention-days: 30
 
@@ -309,4 +372,10 @@ jobs:
           fi
           if [ -f ANDROID_EMULATOR_PREFLIGHT.txt ]; then
             gh release upload "$TAG" ANDROID_EMULATOR_PREFLIGHT.txt --clobber || true
+          fi
+          if [ -f ANDROID_EMULATOR_DIAGNOSTICS.txt ]; then
+            gh release upload "$TAG" ANDROID_EMULATOR_DIAGNOSTICS.txt --clobber || true
+          fi
+          if [ -f emulator-launch.log ]; then
+            gh release upload "$TAG" emulator-launch.log --clobber || true
           fi

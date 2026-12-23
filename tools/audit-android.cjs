@@ -19,6 +19,9 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const http = require('http');
+const net = require('net');
+const crypto = require('crypto');
 const { execFileSync, spawnSync } = require('child_process');
 
 const PKG = 'com.komalhorror.game';
@@ -133,17 +136,187 @@ function shot(pathname) {
   return samplePng(buf);
 }
 
-// ---------- minimal CDP client over built-in WebSocket ----------
+// ---------- minimal RFC-6455 WebSocket client (no Origin / no compression) ----------
+// Android WebView's DevTools socket can reject or drop Node's undici WebSocket
+// because of extra handshake headers/extensions; this speaks the minimum needed
+// for CDP over an unencrypted localhost socket.
+class CDPWebSocket {
+  constructor(wsUrl) {
+    this.listeners = new Map();
+    this.buffer = Buffer.alloc(0);
+    this.open = false;
+    this.closed = false;
+    this._fragments = null;
+    this._fragOpcode = 0;
+    const u = new URL(wsUrl);
+    if (u.protocol !== 'ws:') throw new Error('only ws:// CDP endpoints are supported: ' + wsUrl);
+    const key = crypto.randomBytes(16).toString('base64');
+    const hostHeader = u.host || (u.hostname + (u.port ? ':' + u.port : ''));
+    const reqPath = (u.pathname || '/') + (u.search || '');
+    const sock = net.connect(Number(u.port || 80), u.hostname);
+    this.socket = sock;
+    let handshakeDone = false;
+    let headerBuf = Buffer.alloc(0);
+    sock.setTimeout(20000, () => { this._fail(new Error('WebSocket handshake/read timeout')); });
+    sock.on('connect', () => {
+      sock.write(
+        'GET ' + reqPath + ' HTTP/1.1\r\n' +
+        'Host: ' + hostHeader + '\r\n' +
+        'Upgrade: websocket\r\n' +
+        'Connection: Upgrade\r\n' +
+        'Sec-WebSocket-Key: ' + key + '\r\n' +
+        'Sec-WebSocket-Version: 13\r\n\r\n'
+      );
+    });
+    sock.on('data', (chunk) => {
+      if (handshakeDone) { this._onData(chunk); return; }
+      headerBuf = Buffer.concat([headerBuf, chunk]);
+      const idx = headerBuf.indexOf('\r\n\r\n');
+      if (idx < 0) {
+        if (headerBuf.length > 32768) this._fail(new Error('WebSocket handshake response too large'));
+        return;
+      }
+      const lines = headerBuf.subarray(0, idx).toString('utf8').split('\r\n');
+      const rest = headerBuf.subarray(idx + 4);
+      if (!/^HTTP\/1\.[01] 101\b/i.test(lines[0] || '')) {
+        this._fail(new Error('WebSocket upgrade rejected: ' + String(lines[0] || '').slice(0, 200)));
+        return;
+      }
+      const headers = {};
+      for (const line of lines.slice(1)) {
+        const p = line.indexOf(':');
+        if (p > 0) headers[line.slice(0, p).trim().toLowerCase()] = line.slice(p + 1).trim();
+      }
+      const expectedAccept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+      if (headers['sec-websocket-accept'] && headers['sec-websocket-accept'] !== expectedAccept) {
+        this._fail(new Error('WebSocket accept mismatch'));
+        return;
+      }
+      handshakeDone = true;
+      this.open = true;
+      sock.setTimeout(0);
+      this._emit('open', {});
+      if (rest.length) this._onData(rest);
+    });
+    sock.on('error', (err) => { this._fail(err); });
+    sock.on('close', () => {
+      if (this.closed) return;
+      this.closed = true;
+      this.open = false;
+      this._emit('close', this._closeInfo || { code: 1006, reason: 'transport closed' });
+    });
+  }
+  addEventListener(type, fn) {
+    if (!this.listeners.has(type)) this.listeners.set(type, []);
+    this.listeners.get(type).push(fn);
+  }
+  _emit(type, ev) {
+    for (const fn of (this.listeners.get(type) || []).slice()) {
+      try { fn(ev); } catch (e) { /* ignore listener errors */ }
+    }
+  }
+  _fail(err) {
+    this._emit('error', err);
+    try { this.socket.destroy(); } catch (e) { /* ignore */ }
+  }
+  _onData(chunk) {
+    this.buffer = Buffer.concat([this.buffer, chunk]);
+    for (;;) {
+      if (this.buffer.length < 2) return;
+      const b0 = this.buffer[0], b1 = this.buffer[1];
+      const fin = (b0 & 0x80) !== 0;
+      const opcode = b0 & 0x0f;
+      const masked = (b1 & 0x80) !== 0;
+      let len = b1 & 0x7f;
+      let off = 2;
+      if (len === 126) {
+        if (this.buffer.length < 4) return;
+        len = this.buffer.readUInt16BE(2); off = 4;
+      } else if (len === 127) {
+        if (this.buffer.length < 10) return;
+        const hi = this.buffer.readUInt32BE(2), lo = this.buffer.readUInt32BE(6);
+        len = hi * 4294967296 + lo; off = 10;
+      }
+      let maskKey = null;
+      if (masked) {
+        if (this.buffer.length < off + 4) return;
+        maskKey = this.buffer.subarray(off, off + 4); off += 4;
+      }
+      if (len > 32 * 1024 * 1024) { this._fail(new Error('WebSocket frame too large')); return; }
+      if (this.buffer.length < off + len) return;
+      const payload = Buffer.from(this.buffer.subarray(off, off + len));
+      if (maskKey) for (let i = 0; i < payload.length; i++) payload[i] ^= maskKey[i & 3];
+      this.buffer = this.buffer.subarray(off + len);
+      if (opcode === 0x8) {
+        let code = 1005, reason = '';
+        if (payload.length >= 2) { code = payload.readUInt16BE(0); reason = payload.subarray(2).toString('utf8').slice(0, 200); }
+        this._closeInfo = { code, reason };
+        try { this._sendFrame(0x8, payload.subarray(0, Math.min(2, payload.length))); } catch (e) { /* ignore */ }
+        try { this.socket.end(); } catch (e) { /* ignore */ }
+        return;
+      }
+      if (opcode === 0x9) { try { this._sendFrame(0xA, payload); } catch (e) { /* ignore */ } continue; }
+      if (opcode === 0xA) continue;
+      if (opcode === 0x0 || opcode === 0x1 || opcode === 0x2) {
+        if (opcode === 0x0) {
+          if (!this._fragments) { this._fail(new Error('unexpected WebSocket continuation frame')); return; }
+          this._fragments.push(payload);
+        } else {
+          this._fragments = [payload];
+          this._fragOpcode = opcode;
+        }
+        if (!fin) continue;
+        const full = Buffer.concat(this._fragments);
+        const op = this._fragOpcode || opcode;
+        this._fragments = null;
+        if (full.length > 32 * 1024 * 1024) { this._fail(new Error('WebSocket message too large')); return; }
+        this._emit('message', { data: op === 0x1 ? full.toString('utf8') : full });
+        continue;
+      }
+      // ignore unknown opcodes
+    }
+  }
+  _sendFrame(opcode, payload) {
+    if (!this.open || this.closed) throw new Error('WebSocket is not open');
+    const data = Buffer.from(payload || []);
+    const len = data.length;
+    let header;
+    if (len < 126) {
+      header = Buffer.alloc(2); header[1] = 0x80 | len;
+    } else if (len < 65536) {
+      header = Buffer.alloc(4); header[1] = 0x80 | 126; header.writeUInt16BE(len, 2);
+    } else {
+      header = Buffer.alloc(10); header[1] = 0x80 | 127; header.writeUInt32BE(Math.floor(len / 4294967296), 2); header.writeUInt32BE(len >>> 0, 6);
+    }
+    header[0] = 0x80 | opcode;
+    const mask = crypto.randomBytes(4);
+    const masked = Buffer.from(data);
+    for (let i = 0; i < masked.length; i++) masked[i] ^= mask[i & 3];
+    this.socket.write(Buffer.concat([header, mask, masked]));
+  }
+  send(data) { this._sendFrame(0x1, Buffer.from(String(data), 'utf8')); }
+  close() {
+    if (this.closed) return;
+    try { if (this.open) this._sendFrame(0x8, Buffer.from([0x03, 0xE8])); } catch (e) { /* ignore */ }
+    try { this.socket.end(); } catch (e) { /* ignore */ }
+  }
+}
+
+// ---------- minimal CDP client over the raw WebSocket ----------
 class CDP {
   constructor(wsUrl) {
     this.nextId = 1;
     this.pending = new Map();
     this.listeners = new Map();
     this.closed = false;
-    this.ws = new WebSocket(wsUrl);
+    this.lastError = null;
+    this.ws = new CDPWebSocket(wsUrl);
     this.ready = new Promise((resolve, reject) => {
       this.ws.addEventListener('open', () => resolve());
-      this.ws.addEventListener('error', (e) => reject(new Error('CDP socket error: ' + (e && e.message || e))));
+      this.ws.addEventListener('error', (e) => {
+        this.lastError = e;
+        reject(new Error('CDP socket error: ' + (e && e.message || e)));
+      });
     });
     this.ws.addEventListener('message', (ev) => {
       let msg;
@@ -166,10 +339,14 @@ class CDP {
         for (const fn of list) { try { fn(msg.params); } catch (e) { /* ignore listener errors */ } }
       }
     });
-    this.ws.addEventListener('close', () => {
+    this.ws.addEventListener('close', (ev) => {
       this.closed = true;
+      const info = ev || {};
+      const detail = (info.code ? ' (code=' + info.code : '') + (info.reason ? ', reason=' + JSON.stringify(info.reason) : '') + (info.code ? ')' : '');
+      const errDetail = this.lastError ? ' lastError=' + (this.lastError.message || String(this.lastError)) : '';
+      console.log('CDP socket closed' + detail + errDetail);
       for (const p of Array.from(this.pending.values())) {
-        try { p.reject(new Error('CDP socket closed before response')); } catch (e) { /* ignore */ }
+        try { p.reject(new Error('CDP socket closed before response' + detail + errDetail)); } catch (e) { /* ignore */ }
       }
       this.pending.clear();
     });
@@ -410,37 +587,53 @@ async function main() {
   if (!wsUrl) throw new Error('WebView devtools target not found (is the APK debuggable and running?)');
   console.log('connected to WebView target:', wsUrl);
 
-  const cdp = new CDP(wsUrl);
-  await Promise.race([
-    cdp.ready,
-    new Promise((_, reject) => setTimeout(() => reject(new Error('timeout waiting for CDP socket open')), 30000)),
-  ]);
-
   const requests = [], failed = [], pageErrors = [], consoleErrors = [], consoleWarnings = [], crashes = [];
-  cdp.on('Network.requestWillBeSent', (p) => requests.push(p.request && p.request.url));
-  cdp.on('Network.loadingFailed', (p) => failed.push((p.errorText || 'failed') + (p.blockedReason ? ' blocked=' + p.blockedReason : '')));
-  cdp.on('Runtime.exceptionThrown', (p) => {
-    const d = p.exceptionDetails || {};
-    pageErrors.push(String((d.exception && d.exception.description) || d.text || '').slice(0, 400));
-  });
-  cdp.on('Runtime.consoleAPICalled', (p) => {
-    if (p.type !== 'error' && p.type !== 'warning' && p.type !== 'assert') return;
-    const txt = (p.args || []).map((a) => a.value !== undefined ? String(a.value) : (a.description || a.type)).join(' ');
-    if (p.type === 'warning') consoleWarnings.push(txt.slice(0, 300));
-    else consoleErrors.push(txt.slice(0, 300));
-  });
-  cdp.on('Log.entryAdded', (p) => {
-    const e = p.entry || {};
-    if (e.source === 'javascript' && e.level === 'error') consoleErrors.push(String(e.text || '').slice(0, 300));
-  });
-  cdp.on('Inspector.targetCrashed', () => crashes.push('WebView renderer crashed'));
+  const attachListeners = (c) => {
+    c.on('Network.requestWillBeSent', (p) => requests.push(p.request && p.request.url));
+    c.on('Network.loadingFailed', (p) => failed.push((p.errorText || 'failed') + (p.blockedReason ? ' blocked=' + p.blockedReason : '')));
+    c.on('Runtime.exceptionThrown', (p) => {
+      const d = p.exceptionDetails || {};
+      pageErrors.push(String((d.exception && d.exception.description) || d.text || '').slice(0, 400));
+    });
+    c.on('Runtime.consoleAPICalled', (p) => {
+      if (p.type !== 'error' && p.type !== 'warning' && p.type !== 'assert') return;
+      const txt = (p.args || []).map((a) => a.value !== undefined ? String(a.value) : (a.description || a.type)).join(' ');
+      if (p.type === 'warning') consoleWarnings.push(txt.slice(0, 300));
+      else consoleErrors.push(txt.slice(0, 300));
+    });
+    c.on('Log.entryAdded', (p) => {
+      const e = p.entry || {};
+      if (e.source === 'javascript' && e.level === 'error') consoleErrors.push(String(e.text || '').slice(0, 300));
+    });
+    c.on('Inspector.targetCrashed', () => crashes.push('WebView renderer crashed'));
+  };
 
-  await cdp.send('Page.enable');
-  await cdp.send('Runtime.enable');
-  await cdp.send('Log.enable');
-  await cdp.send('Network.enable');
-  await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
-  await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: '(' + INSTRUMENT.toString() + ')();' });
+  let cdp = null;
+  let lastInitError = null;
+  for (let attempt = 1; attempt <= 3 && !cdp; attempt++) {
+    const candidate = new CDP(wsUrl);
+    try {
+      await Promise.race([
+        candidate.ready,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout waiting for CDP socket open')), 30000)),
+      ]);
+      attachListeners(candidate);
+      await candidate.send('Page.enable');
+      await candidate.send('Runtime.enable');
+      await candidate.send('Log.enable');
+      await candidate.send('Network.enable');
+      await candidate.send('Network.setCacheDisabled', { cacheDisabled: true });
+      await candidate.send('Page.addScriptToEvaluateOnNewDocument', { source: '(' + INSTRUMENT.toString() + ')();' });
+      cdp = candidate;
+      console.log('CDP session initialized (attempt ' + attempt + ')');
+    } catch (e) {
+      lastInitError = e;
+      console.log('CDP init attempt ' + attempt + ' failed: ' + String(e && e.message || e).slice(0, 300));
+      candidate.close();
+      await sleep(1500 * attempt);
+    }
+  }
+  if (!cdp) throw new Error('could not initialize CDP session: ' + String(lastInitError && lastInitError.message || lastInitError).slice(0, 400));
 
   // Reload so instrumentation, console and network capture cover the full boot.
   console.log('stage=4 reloading game page at ' + new Date().toISOString());
@@ -831,7 +1024,25 @@ async function main() {
 }
 
 function fetchJson(url) {
-  return fetch(url, { signal: AbortSignal.timeout(5000) }).then((r) => r.json());
+  // Use a one-shot connection: an idle keep-alive discovery connection can keep
+  // Android WebView's single local DevTools socket busy when the CDP WebSocket opens.
+  return new Promise((resolve, reject) => {
+    const req = http.get(url, { agent: false, headers: { Connection: 'close', Accept: 'application/json' } }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => {
+        body += chunk;
+        if (body.length > 8 * 1024 * 1024) { req.destroy(new Error('JSON response too large')); }
+      });
+      res.on('end', () => {
+        try { resolve(JSON.parse(body)); }
+        catch (e) { reject(new Error('invalid JSON from ' + url + ': ' + body.slice(0, 200))); }
+      });
+      res.on('error', reject);
+    });
+    req.setTimeout(5000, () => req.destroy(new Error('HTTP timeout: ' + url)));
+    req.on('error', reject);
+  });
 }
 
 main().then((code) => process.exit(code)).catch((e) => {

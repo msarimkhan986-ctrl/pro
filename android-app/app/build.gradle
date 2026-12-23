@@ -1,6 +1,6 @@
-plugins {
-    id 'com.android.application'
-}
+// Apply AGP from the root buildscript classpath so the patched dependency
+// resolution rules in android-app/build.gradle cover the whole Android plugin graph.
+apply plugin: 'com.android.application'
 
 android {
     namespace 'com.komalhorror.game'

@@ -127,26 +127,28 @@ async function rebootEmulatorFreshBoot() {
   console.log('cold reboot: stopping emulator via adb emu kill at ' + new Date().toISOString());
   adb(['shell', 'am', 'force-stop', PKG], { allowFail: true, timeout: 20000 });
   adb(['shell', 'sync'], { allowFail: true, timeout: 20000 });
-  adb(['emu', 'kill'], { allowFail: true, timeout: 20000 });
-  const stopEnd = Date.now() + 30000;
+  const killOut = adb(['emu', 'kill'], { allowFail: true, timeout: 20000 }).trim();
+  console.log('cold reboot: adb emu kill -> ' + JSON.stringify(killOut.slice(0, 200)));
+  // The emulator waits up to 20s for a graceful shutdown before killing QEMU.
+  // Wait for both adb and the QEMU process to disappear so the same AVD/userdata
+  // image is never opened by two emulator processes at once.
+  const stopEnd = Date.now() + 45000;
+  let qemuGone = false;
   while (Date.now() < stopEnd) {
-    if (!/emulator-\d+\s+\S/.test(adbDeviceList())) break;
-    await sleep(1000);
-  }
-  // Wait for QEMU to release the AVD and its host memory before booting again.
-  for (let i = 0; i < 30; i++) {
-    const ps = spawnSync('pgrep', ['-f', 'qemu-system.*komal_api34'], { timeout: 5000 });
-    if (ps.status !== 0) break;
-    await sleep(1000);
-  }
-  const still = spawnSync('pgrep', ['-f', 'qemu-system.*komal_api34'], { timeout: 5000 });
-  if (still.status === 0) {
-    console.log('cold reboot: old emulator still present, forcing it to exit');
-    spawnSync('pkill', ['-9', '-f', 'qemu-system.*komal_api34'], { timeout: 5000 });
+    const adbGone = !/emulator-\d+\s+\S/.test(adbDeviceList());
+    const ps = spawnSync('pgrep', ['-f', 'qemu-system'], { timeout: 5000 });
+    const qemuLeft = ps.status === 0;
+    if (adbGone && !qemuLeft) { qemuGone = true; break; }
     await sleep(2000);
   }
+  if (!qemuGone) {
+    console.log('cold reboot: old QEMU still present after graceful wait; forcing exit');
+    spawnSync('pkill', ['-9', '-f', 'qemu-system'], { timeout: 5000 });
+    await sleep(3000);
+  }
+  console.log('cold reboot: old emulator stopped at ' + new Date().toISOString() + ' devices=' + JSON.stringify(adbDeviceList().trim()));
   spawnSync('adb', ['kill-server'], { timeout: 10000 });
-  await sleep(1500);
+  await sleep(2000);
 
   const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || '/usr/local/lib/android/sdk';
   const sdkEmulator = path.join(sdk, 'emulator', 'emulator');
@@ -178,6 +180,8 @@ async function rebootEmulatorFreshBoot() {
   }
   if (!booted) throw new Error('fresh emulator did not boot within 180s; devices=' + JSON.stringify(adbDeviceList().trim()));
   console.log('cold reboot: Android boot completed in ' + Math.round((Date.now() - bootStart) / 1000) + 's, devices=' + adbDeviceList().trim().replace(/\n/g, ' | '));
+  const psAfterBoot = spawnSync('pgrep', ['-af', 'qemu-system'], { encoding: 'utf8', timeout: 5000 });
+  console.log('cold reboot: qemu processes after boot: ' + JSON.stringify(String(psAfterBoot.stdout || '').trim().replace(/\n/g, ' | ').slice(0, 500)));
 
   for (let i = 0; i < 30; i++) {
     const anim = adb(['shell', 'getprop', 'init.svc.bootanim'], { allowFail: true, timeout: 10000 }).trim();

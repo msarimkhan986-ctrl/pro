@@ -325,7 +325,7 @@ jobs:
             kill "$EMU_PID" >/dev/null 2>&1 || true
             sleep 1
             kill -9 "$EMU_PID" >/dev/null 2>&1 || true
-            pkill -9 -f 'qemu-system.*komal_api34' >/dev/null 2>&1 || true
+            pkill -9 -f 'qemu-system' >/dev/null 2>&1 || true
           }
           trap cleanup EXIT
 
@@ -375,11 +375,12 @@ jobs:
             cat "$DIAG" >> ANDROID_EMULATOR_AUDIT.txt 2>/dev/null || true
           fi
           log "audit report size: $(wc -c < ANDROID_EMULATOR_AUDIT.txt) bytes"
-          if kill -0 "$EMU_PID" 2>/dev/null; then
-            log "Emulator process alive after audit (pid $EMU_PID)"
+          if pgrep -f 'qemu-system' >/dev/null 2>&1; then
+            log "Emulator process alive after audit (qemu pids: $(pgrep -f 'qemu-system' | tr '\n' ' '))"
           else
-            log "Emulator process NOT alive after audit; tail of emulator-launch.log:"
-            tail -n 120 emulator-launch.log 2>&1 | tee -a "$DIAG" || true
+            log "Emulator process NOT alive after audit; tails of emulator logs:"
+            tail -n 80 emulator-launch.log 2>&1 | tee -a "$DIAG" || true
+            if [ -f emulator-restart.log ]; then tail -n 80 emulator-restart.log 2>&1 | tee -a "$DIAG" || true; fi
           fi
           timeout 15s "$ADB" devices | tee -a "$DIAG" || true
           timeout 25s "$ADB" logcat -d -t 2500 -v brief > ANDROID_EMULATOR_LOGCAT.txt 2>/dev/null || true
@@ -398,6 +399,7 @@ jobs:
             ANDROID_EMULATOR_PREFLIGHT.txt
             ANDROID_EMULATOR_DIAGNOSTICS.txt
             emulator-launch.log
+            emulator-restart.log
           if-no-files-found: warn
           retention-days: 30
 
@@ -429,4 +431,7 @@ jobs:
           fi
           if [ -f emulator-launch.log ]; then
             gh release upload "$TAG" emulator-launch.log --clobber || true
+          fi
+          if [ -f emulator-restart.log ]; then
+            gh release upload "$TAG" emulator-restart.log --clobber || true
           fi

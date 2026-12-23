@@ -47,7 +47,7 @@ const ARGS = parseArgs(process.argv);
 function adb(args, opts = {}) {
   const r = spawnSync('adb', args, {
     encoding: 'utf8',
-    timeout: opts.timeout || 120000,
+    timeout: opts.timeout || 60000,
     maxBuffer: 64 * 1024 * 1024,
   });
   if (r.error) throw new Error('adb ' + args.join(' ') + ' failed: ' + r.error.message);
@@ -380,10 +380,10 @@ class CDP {
       }
     });
   }
-  async evaluate(expr, awaitPromise = true) {
+  async evaluate(expr, awaitPromise = true, timeoutMs = 30000) {
     const r = await this.send('Runtime.evaluate', {
       expression: expr, awaitPromise, returnByValue: true, userGesture: true,
-    });
+    }, timeoutMs);
     if (r.exceptionDetails) {
       const d = r.exceptionDetails;
       throw new Error('JS exception: ' + String((d.exception && d.exception.description) || d.text).slice(0, 400));
@@ -481,7 +481,7 @@ async function main() {
         process.exit(124);
       });
     }
-    const hardTimeoutMs = Number(process.env.AUDIT_TIMEOUT_MS || 900000);
+    const hardTimeoutMs = Number(process.env.AUDIT_TIMEOUT_MS || 660000);
     setTimeout(() => {
       try { console.log('WATCHDOG: audit exceeded ' + hardTimeoutMs + 'ms; aborting with partial report'); } catch (e) {}
       writeReport();
@@ -540,21 +540,21 @@ async function main() {
   }
   await sleep(3000);
 
-  const launchApp = async () => {
+  const launchApp = async (maxAttempts = 4) => {
     let lastOut = '';
-    for (let attempt = 1; attempt <= 6; attempt++) {
-      lastOut = adb(['shell', 'am', 'start', '-W', '-n', ACTIVITY], { allowFail: true }).trim();
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      lastOut = adb(['shell', 'am', 'start', '-W', '-n', ACTIVITY], { allowFail: true, timeout: 45000 }).trim();
       console.log(`am start attempt ${attempt}: ` + JSON.stringify(lastOut.slice(0, 400)));
       let p = '';
       for (let j = 0; j < 12; j++) {
-        p = adb(['shell', 'pidof', PKG], { allowFail: true }).trim().split(/\s+/)[0] || '';
+        p = adb(['shell', 'pidof', PKG], { allowFail: true, timeout: 15000 }).trim().split(/\s+/)[0] || '';
         if (p) break;
         await sleep(500);
       }
       if (p && /Status:\s*ok/i.test(lastOut)) return { pid: p, out: lastOut };
       await sleep(2500);
     }
-    const recent = adb(['logcat', '-d', '-t', '160', '-v', 'brief'], { allowFail: true })
+    const recent = adb(['logcat', '-d', '-t', '160', '-v', 'brief'], { allowFail: true, timeout: 20000 })
       .split('\n').filter((l) => /ActivityTaskManager|ActivityManager|PackageManager|komalhorror/i.test(l)).slice(-12).join(' | ');
     throw new Error('am start failed after retries: ' + lastOut.slice(0, 300) + ' | logcat: ' + recent.slice(0, 700));
   };
@@ -921,28 +921,38 @@ async function main() {
         console.log('cleared prologue flag for save-path test (k.pro 1 -> 0)');
       }
       await tap('#pSave');
-      await sleep(1200);
-      saveRaw = await cdp.evaluate("localStorage.getItem('aakhri-saans-save-1')");
+      // Waiting only ~4s for the pause menu's save UI. Earlier the harness waited
+      // up to ~60s here, and on a soft-rendered Android emulator that consumed the
+      // whole audit budget before the restart/Continue checks could run.
+      for (let i = 0; i < 20; i++) {
+        saveRaw = await cdp.evaluate("localStorage.getItem('aakhri-saans-save-1')", false, 5000).catch(() => null);
+        if (saveRaw) break;
+        await sleep(200);
+      }
     }
     let saveObj = null;
     try { saveObj = saveRaw ? JSON.parse(saveRaw) : null; } catch (e) { saveObj = null; }
     console.log('save exists:', !!saveRaw, 'len:', saveRaw ? saveRaw.length : 0, 'keys:', saveObj ? Object.keys(saveObj).join(',') : 'none');
 
+    if (!saveRaw || !saveObj) {
+      rec(8, 'Save persists, app restart, Continue restores position', 'FAIL',
+        `saveStored=${!!saveRaw} size=${saveRaw ? saveRaw.length : 0} pauseVisible=${pauseVisible} (restart/Continue skipped because no save object was written)`);
+    } else {
     // Full app restart (fresh process/WebView), then Continue from the saved slot.
     cdp.close();
-    adb(['shell', 'am', 'force-stop', PKG]);
+    adb(['shell', 'am', 'force-stop', PKG], { timeout: 20000 });
     await sleep(1500);
     launched = await launchApp();
     console.log('app restarted pid=' + launched.pid);
     let wsUrl2 = null;
-    for (let i = 0; i < 60 && !wsUrl2; i++) {
+    for (let i = 0; i < 45 && !wsUrl2; i++) {
       await sleep(1000);
-      const p2 = adb(['shell', 'pidof', PKG], { allowFail: true }).trim().split(/\s+/)[0] || '';
+      const p2 = adb(['shell', 'pidof', PKG], { allowFail: true, timeout: 15000 }).trim().split(/\s+/)[0] || '';
       if (!p2) continue;
       const socketName = 'webview_devtools_remote_' + p2;
-      const sockets = adb(['shell', 'cat', '/proc/net/unix'], { allowFail: true });
+      const sockets = adb(['shell', 'cat', '/proc/net/unix'], { allowFail: true, timeout: 15000 });
       if (!sockets.includes(socketName)) continue;
-      adb(['forward', 'tcp:9222', 'localabstract:' + socketName], { allowFail: true });
+      adb(['forward', 'tcp:9222', 'localabstract:' + socketName], { allowFail: true, timeout: 15000 });
       try {
         const res = await fetchJson('http://127.0.0.1:9222/json/list');
         const target = res.find((t) => t.url && t.url.includes(GAME_URL_PART)) || res.find((t) => t.type === 'page');
@@ -952,42 +962,42 @@ async function main() {
     if (!wsUrl2) throw new Error('WebView devtools target not found after restart');
     const cdp2 = new CDP(wsUrl2);
     await cdp2.ready;
-    await cdp2.send('Runtime.enable');
-    await cdp2.send('Page.enable');
+    await cdp2.send('Runtime.enable', {}, 10000);
+    await cdp2.send('Page.enable', {}, 10000);
     const waitFor2 = async (expr, timeoutMs) => {
       const end = Date.now() + timeoutMs;
       while (Date.now() < end) {
-        const v = await cdp2.evaluate(expr).catch(() => false);
+        const v = await cdp2.evaluate(expr, true, 10000).catch(() => false);
         if (v) return v;
         await sleep(1000);
       }
       throw new Error('timeout after restart waiting for ' + expr);
     };
-    await waitFor2("!!(document.querySelector('#login.on, #menu.on'))", 180000);
+    await waitFor2("!!(document.querySelector('#login.on, #menu.on'))", 90000);
     await sleep(500);
-    const loginOn2 = await cdp2.evaluate("document.querySelector('#login').classList.contains('on')");
+    const loginOn2 = await cdp2.evaluate("document.querySelector('#login').classList.contains('on')", true, 10000);
     if (loginOn2) {
-      const idBtn = await cdp2.evaluate("(() => { const b = document.querySelector('#lgIds .idr button'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()");
+      const idBtn = await cdp2.evaluate("(() => { const b = document.querySelector('#lgIds .idr button'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()", true, 10000);
       if (idBtn) {
-        await cdp2.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: idBtn.x, y: idBtn.y, button: 'left', clickCount: 1 });
-        await cdp2.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: idBtn.x, y: idBtn.y, button: 'left', clickCount: 1 });
-        await waitFor2("!!document.querySelector('#menu.on')", 30000).catch(() => {});
+        await cdp2.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: idBtn.x, y: idBtn.y, button: 'left', clickCount: 1 }, 5000);
+        await cdp2.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: idBtn.x, y: idBtn.y, button: 'left', clickCount: 1 }, 5000);
+        await waitFor2("!!document.querySelector('#menu.on')", 20000).catch(() => {});
       }
     }
-    const contInfo = await cdp2.evaluate("(() => { const e = document.querySelector('#bCont'); if (!e) return { visible: false }; const r = e.getBoundingClientRect(); return { visible: e.offsetParent !== null && !e.disabled, disabled: !!e.disabled, x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()");
+    const contInfo = await cdp2.evaluate("(() => { const e = document.querySelector('#bCont'); if (!e) return { visible: false }; const r = e.getBoundingClientRect(); return { visible: e.offsetParent !== null && !e.disabled, disabled: !!e.disabled, x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()", true, 10000);
     let st2 = {};
     if (contInfo.visible) {
-      await cdp2.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: contInfo.x, y: contInfo.y, button: 'left', clickCount: 1 });
-      await cdp2.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: contInfo.x, y: contInfo.y, button: 'left', clickCount: 1 });
-      for (let i = 0; i < 120; i++) {
-        st2 = await cdp2.evaluate(`(() => { const g = window.__G || {}; let pos = null; try { if (g.p && g.p.pos) pos = { x: +g.p.pos.x.toFixed(3), y: +g.p.pos.y.toFixed(3), z: +g.p.pos.z.toFixed(3) }; } catch (e) {} return { mode: g.mode, time: g.time, pos }; })()`).catch(() => ({}));
+      await cdp2.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: contInfo.x, y: contInfo.y, button: 'left', clickCount: 1 }, 5000);
+      await cdp2.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: contInfo.x, y: contInfo.y, button: 'left', clickCount: 1 }, 5000);
+      for (let i = 0; i < 45; i++) {
+        st2 = await cdp2.evaluate(`(() => { const g = window.__G || {}; let pos = null; try { if (g.p && g.p.pos) pos = { x: +g.p.pos.x.toFixed(3), y: +g.p.pos.y.toFixed(3), z: +g.p.pos.z.toFixed(3) }; } catch (e) {} return { mode: g.mode, time: g.time, pos }; })()`, true, 10000).catch(() => ({}));
         if (st2.mode === 'play') break;
-        const r = await cdp2.evaluate("(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()").catch(() => null);
+        const r = await cdp2.evaluate("(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()", true, 10000).catch(() => null);
         if (r) {
-          await cdp2.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: r.x, y: r.y, button: 'left', clickCount: 1 });
-          await cdp2.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r.x, y: r.y, button: 'left', clickCount: 1 });
+          await cdp2.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: r.x, y: r.y, button: 'left', clickCount: 1 }, 5000);
+          await cdp2.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r.x, y: r.y, button: 'left', clickCount: 1 }, 5000);
         }
-        await sleep(700);
+        await sleep(600);
       }
     }
     let dPos = null;
@@ -1000,6 +1010,7 @@ async function main() {
     rec(8, 'Save persists, app restart, Continue restores position', t8 ? 'PASS' : 'FAIL',
       `saveStored=${!!saveRaw} size=${saveRaw ? saveRaw.length : 0} continueVisible=${contInfo.visible} modeAfter=${st2.mode} posLoaded=${JSON.stringify(st2.pos)} dPos=${dPos}`);
     cdp2.close();
+    }
   } catch (e) {
     rec(8, 'Save/load round trip', 'FAIL', 'error: ' + String(e).slice(0, 240));
   }
@@ -1018,7 +1029,7 @@ async function main() {
   const pid2 = adb(['shell', 'pidof', PKG], { allowFail: true }).trim();
   rec(10, 'App process still alive after full audit', pid2 ? 'PASS' : 'FAIL', 'pid=' + (pid2 || 'none'));
 
-  const logcat = adb(['logcat', '-d', '-v', 'brief'], { allowFail: true });
+  const logcat = adb(['logcat', '-d', '-v', 'brief'], { allowFail: true, timeout: 30000 });
   const fatal = logcat.split('\n').filter((l) => /FATAL EXCEPTION|AndroidRuntime|E KomalHorror|Web resource error|chromium.*(FATAL|Renderer process crashed)|SIGSEGV|WebView.*(crash|FATAL)/i.test(l));
   rec(10, 'No fatal/crash entries in logcat', fatal.length === 0 ? 'PASS' : 'FAIL', `fatalLines=${fatal.length} ${JSON.stringify(fatal.slice(0, 4).map((l) => l.slice(0, 160)))}`);
 

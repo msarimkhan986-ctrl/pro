@@ -407,9 +407,25 @@ jobs:
           log "ANDROID env: HOME=${HOME:-} ANDROID_USER_HOME=$ANDROID_USER_HOME ANDROID_AVD_HOME=$ANDROID_AVD_HOME ANDROID_HOME=${ANDROID_HOME:-} ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-}"
 
           IMAGE="system-images;android-34;google_apis;x86_64"
-          if [ ! -x "$EMULATOR" ] || [ ! -d "$SDK/system-images/android-34/google_apis/x86_64" ] || [ ! -x "$SDK/platform-tools/adb" ]; then
+          IMAGE_DIR="$SDK/system-images/android-34/google_apis/x86_64"
+          if [ ! -x "$EMULATOR" ] || [ ! -d "$IMAGE_DIR" ] || [ ! -x "$SDK/platform-tools/adb" ]; then
             log "Installing missing Android emulator component(s) via sdkmanager"
-            yes | timeout 600s "$SDKM" "platform-tools" "emulator" "$IMAGE" >> "$DIAG" 2>&1 || true
+            for attempt in 1 2 3; do
+              if [ -x "$EMULATOR" ] && [ -d "$IMAGE_DIR" ] && [ -x "$SDK/platform-tools/adb" ]; then
+                break
+              fi
+              log "sdkmanager component install attempt $attempt/3"
+              yes | timeout 600s "$SDKM" "platform-tools" "emulator" "$IMAGE" >> "$DIAG" 2>&1 || true
+              if [ -d "$IMAGE_DIR" ] && [ -x "$EMULATOR" ] && [ -x "$SDK/platform-tools/adb" ]; then
+                break
+              fi
+              sleep $((attempt * 10))
+            done
+          fi
+          if [ ! -x "$EMULATOR" ] || [ ! -d "$IMAGE_DIR" ] || [ ! -x "$SDK/platform-tools/adb" ]; then
+            log "Required Android emulator components are still missing after sdkmanager retries (image=$IMAGE_DIR)"
+            cp "$DIAG" ANDROID_EMULATOR_AUDIT.txt
+            exit 2
           fi
           ADB="$(command -v adb || true)"
           if [ -z "$ADB" ]; then ADB="$SDK/platform-tools/adb"; fi

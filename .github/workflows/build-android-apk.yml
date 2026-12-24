@@ -27,7 +27,7 @@ env:
   # Immutable original upload/backup: never edited, verified independently on every build.
   BACKUP_GAME_SHA256: "3017b12e07364ec165a27526224970b17fe70cf789ea9c196f9a6cdd01d634de"
   # Current patched working game (Komal-5.6.html); must match the bundled APK asset.
-  GAME_SHA256: "78ef65de1326569629780acd4380f4401a19d0062fc6ed5a989f0ca4a07a6a5b"
+  GAME_SHA256: "73b52a98f9cf90f914c417e1ef58651ecb9bf514b0c887c04255cf22a9430092"
 
 jobs:
   build-apk:

@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.pm.ApplicationInfo;
 import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
@@ -19,6 +20,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.window.OnBackInvokedDispatcher;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 
@@ -41,6 +43,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                    this::handleBack);
+        }
         // Allow Chrome DevTools Protocol inspection (adb forward + CDP) ONLY on
         // debuggable builds, so automated on-emulator audits can drive the real
         // WebView. Release builds keep debugging disabled.
@@ -208,8 +215,12 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        handleBack();
+    }
+
+    private void handleBack() {
         if (webView == null) {
-            super.onBackPressed();
+            finish();
             return;
         }
         // The game is a single-page WebView, so goBack() cannot open its pause
@@ -238,7 +249,7 @@ public class MainActivity extends Activity {
                 "return 'exit';})()";
         webView.evaluateJavascript(script, value -> {
             if (!"\"handled\"".equals(value)) {
-                MainActivity.super.onBackPressed();
+                finish();
             }
         });
     }

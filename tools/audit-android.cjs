@@ -1148,13 +1148,13 @@ async function main() {
     let saveRaw = null;
     if (pauseVisible) {
       // The game intentionally refuses saving during the opening prologue (k.pro truthy).
-      // This harness setup clears only that story flag so the real pause -> Save ->
-      // localStorage -> force-stop -> Continue code path can be verified without
-      // replaying the full opening sequence. The saved state and reload are real.
+      // A real post-prologue save has k.pro=0 AND flags.entered=1. Both are required:
+      // leaving flags.entered=0 makes Continue intentionally replay the opening prologue.
+      // The real pause -> Save -> localStorage -> WebView reload -> Continue path is tested.
       const proNow = await cdp.evaluate('(() => !!(window.__G && window.__G.pro))()');
       if (proNow) {
-        await cdp.evaluate('(() => { if (window.__G) window.__G.pro = 0; })()');
-        console.log('cleared prologue flag for save-path test (k.pro 1 -> 0)');
+        await cdp.evaluate('(() => { const g = window.__G; if (!g) return; g.pro = 0; if (g.flags) g.flags.entered = 1; })()');
+        console.log('prepared post-prologue save state (k.pro=0, flags.entered=1)');
       }
       await tap('#pSave');
       // Waiting only ~4s for the pause menu's save UI. Earlier the harness waited

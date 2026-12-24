@@ -482,6 +482,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // ---------- T11: Atmosphere+ offline upgrade layer ----------
   try {
+    // The overlay refreshes on its 50 ms frame loop; wait for the observable HUD state after Continue.
+    await page.waitForFunction(() => {
+      const hud = document.getElementById('khxHud');
+      const g = window.__G;
+      return !!(hud && hud.classList.contains('on') && g && g.mode === 'play');
+    }, null, { timeout: 2500 }).catch(() => {});
     const khx0 = await page.evaluate(() => (window.__KHX && window.__KHX.status) ? window.__KHX.status() : null);
     const hud0 = await page.evaluate(() => {
       const hud = document.getElementById('khxHud');

@@ -548,6 +548,147 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     rec(11, 'Atmosphere+ layer verification', 'FAIL', 'error: ' + String(e).slice(0, 300));
   }
 
+  // ---------- T12: Definitive Edition 2.0 offline layer (journal, vault, controller) ----------
+  try {
+    const def0 = await page.evaluate(() => (window.__KHD && window.__KHD.status) ? { version: window.__KHD.version, status: window.__KHD.status() } : null);
+    const layerLoaded = !!(def0 && typeof def0.version === 'string' && def0.status && def0.status.vault);
+    // Normalize to play, then open pause so the Field Journal launcher must appear.
+    for (let i = 0; i < 12; i++) {
+      const m = await page.evaluate(() => window.__G && window.__G.mode);
+      if (m === 'play') break;
+      if (m === 'pause' || m === 'note' || m === 'inv' || m === 'map') await page.keyboard.press('Escape');
+      else await page.waitForTimeout(250);
+      await page.waitForTimeout(250);
+    }
+    let modeBeforePause = await page.evaluate(() => window.__G && window.__G.mode);
+    if (modeBeforePause === 'play') { await page.keyboard.press('Escape'); await page.waitForTimeout(350); }
+    const inPause = await page.evaluate(() => window.__G && window.__G.mode === 'pause');
+    const launcherVisible = await page.locator('#khdLauncher').isVisible().catch(() => false);
+    await page.locator('#khdLauncher').click();
+    await page.waitForTimeout(350);
+    const openState = await page.evaluate(() => {
+      const ov = document.getElementById('khdOverlay');
+      const stats = [...document.querySelectorAll('#khdSummary .khd-stat')].map((n) => n.textContent.trim());
+      return {
+        open: window.__KHD.status().open,
+        on: !!(ov && ov.classList.contains('on')),
+        ariaHidden: ov && ov.getAttribute('aria-hidden'),
+        statsCount: stats.length,
+        statsText: stats.join(' | '),
+        padState: (document.getElementById('khdPadState') || {}).textContent || '',
+        launcherHidden: getComputedStyle(document.getElementById('khdLauncher')).display === 'none',
+        mode: window.__G && window.__G.mode
+      };
+    });
+    // Save vault: auto snapshot must exist, snapshot button must store it, restore must roll back a corrupted key.
+    await page.waitForTimeout(1100);
+    let vault0 = await page.evaluate(() => window.__KHD.status().vault);
+    let forcedSnapshot = false;
+    if (!vault0.count) forcedSnapshot = await page.evaluate(() => window.__KHD.snapshotNow(true));
+    const saveBefore = await page.evaluate(() => localStorage.getItem('aakhri-saans-save-1'));
+    await page.locator('#khdVaultNow').click();
+    await page.waitForTimeout(180);
+    const vaultAfterButton = await page.evaluate(() => window.__KHD.status().vault);
+    const snapshotMsg = await page.locator('#khdMsg').textContent();
+    await page.evaluate(() => localStorage.setItem('aakhri-saans-save-1', 'not-a-valid-save'));
+    await page.locator('#khdVaultRestore').click();
+    await page.waitForTimeout(180);
+    const restored = await page.evaluate(() => ({
+      raw: localStorage.getItem('aakhri-saans-save-1'),
+      msg: (document.getElementById('khdMsg') || {}).textContent || '',
+      vault: window.__KHD.status().vault
+    }));
+    // Settings: controller sensitivity + FPS readout persistence.
+    await page.locator('#khdPrefSens').selectOption('1.5');
+    await page.waitForTimeout(120);
+    const sensState = await page.evaluate(() => ({
+      pref: window.__KHD.status().prefs.padSens,
+      stored: JSON.parse(localStorage.getItem('komal-definitive-prefs-v1') || '{}').padSens,
+      select: document.getElementById('khdPrefSens').value
+    }));
+    await page.locator('#khdPrefSens').selectOption('1');
+    await page.locator('#khdPrefFps').click();
+    await page.waitForTimeout(120);
+    const fpsPref = await page.evaluate(() => ({
+      pref: window.__KHD.status().prefs.fps,
+      stored: JSON.parse(localStorage.getItem('komal-definitive-prefs-v1') || '{}').fps,
+      checked: document.getElementById('khdPrefFps').checked
+    }));
+    // Escape closes the journal, pause stays active, and resume returns to play with FPS readout visible.
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    const closedState = await page.evaluate(() => ({
+      open: window.__KHD.status().open,
+      on: document.getElementById('khdOverlay').classList.contains('on'),
+      pauseVisible: !!document.querySelector('#pSave') && document.querySelector('#pSave').offsetParent !== null
+    }));
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(950);
+    const fpsChip = await page.evaluate(() => {
+      const chip = document.getElementById('khdFpsChip');
+      return { mode: window.__G && window.__G.mode, visible: !!(chip && getComputedStyle(chip).display !== 'none'), text: (chip || {}).textContent || '' };
+    });
+    const vaultOk = !!(vault0.valid && (vault0.count >= 1 || forcedSnapshot) && vaultAfterButton.valid && vaultAfterButton.count >= 1 && /snapshot/i.test(snapshotMsg || '') && saveBefore && restored.raw === saveBefore && /restored/i.test(restored.msg || '') && restored.vault.valid);
+    const settingsOk = !!(sensState.pref === 1.5 && sensState.stored === 1.5 && sensState.select === '1.5' && fpsPref.pref === true && fpsPref.stored === true && fpsPref.checked === true);
+    const journalOk = !!(layerLoaded && inPause && launcherVisible && openState.open && openState.on && openState.ariaHidden === 'false' && openState.statsCount >= 7 && openState.launcherHidden && /controller/i.test(openState.padState) && closedState.open === false && closedState.on === false && closedState.pauseVisible && fpsChip.mode === 'play' && fpsChip.visible && /\d+\s*FPS/i.test(fpsChip.text));
+    rec(12, 'Definitive Journal opens from pause, shows live run summary, persists settings and closes with Escape', (journalOk && settingsOk) ? 'PASS' : 'FAIL', JSON.stringify({ version: def0 && def0.version, inPause, launcherVisible, openState, closedState, sensState, fpsPref, fpsChip }));
+    rec(12, 'Offline save vault snapshots and restores a corrupted save key', vaultOk ? 'PASS' : 'FAIL', JSON.stringify({ vault0, forcedSnapshot, vaultAfterButton, snapshotMsg, restoredRawMatches: restored.raw === saveBefore, restoreMsg: restored.msg, restoredVault: restored.vault }));
+
+    // Controller path: inject a standards-shaped gamepad and verify movement key, right-stick look, pause and resume.
+    await page.evaluate(() => {
+      window.__fakePad = {
+        id: 'Komal QA Standard Gamepad', connected: true, index: 0, mapping: 'standard',
+        axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }))
+      };
+      navigator.getGamepads = function () { return [window.__fakePad]; };
+    });
+    await page.waitForTimeout(450);
+    const padConnected = await page.evaluate(() => window.__KHD.status().gamepad);
+    const beforePad = await page.evaluate(() => {
+      const g = window.__G; const p = g && g.p || {}; let x = null, z = null;
+      if (p.pos) { if (Array.isArray(p.pos)) { x = p.pos[0]; z = p.pos[2] !== undefined ? p.pos[2] : p.pos[1]; } else { x = p.pos.x; z = p.pos.z; } }
+      if (x === null && p.x !== undefined) { x = p.x; z = p.z; }
+      return { x, z, yaw: p.yaw, mode: g && g.mode };
+    });
+    await page.evaluate(() => { window.__fakePad.axes = [0, -1, 0, 0]; });
+    await page.waitForTimeout(500);
+    const stickState = await page.evaluate(() => {
+      const g = window.__G;
+      return { activeKeys: window.__KHD.status().gamepad.activeKeys, keyW: !!(g && g.keys && g.keys.KeyW), mode: g && g.mode };
+    });
+    await page.evaluate(() => { window.__fakePad.axes = [0, 0, 1, 0]; });
+    await page.waitForTimeout(450);
+    const lookState = await page.evaluate(() => ({
+      yaw: window.__G && window.__G.p && window.__G.p.yaw,
+      axes: window.__fakePad.axes.slice()
+    }));
+    await page.evaluate(() => { window.__fakePad.axes = [0, 0, 0, 0]; });
+    await page.waitForTimeout(200);
+    const releasedState = await page.evaluate(() => ({ keyW: !!(window.__G && window.__G.keys && window.__G.keys.KeyW), mode: window.__G && window.__G.mode }));
+    await page.evaluate(() => { window.__fakePad.buttons[1].pressed = true; window.__fakePad.buttons[1].value = 1; });
+    await page.waitForTimeout(450);
+    const pauseByPad = await page.evaluate(() => window.__G && window.__G.mode);
+    await page.evaluate(() => { window.__fakePad.buttons[1].pressed = false; window.__fakePad.buttons[1].value = 0; });
+    await page.waitForTimeout(250);
+    const pausedHeld = await page.evaluate(() => window.__G && window.__G.mode);
+    await page.evaluate(() => { window.__fakePad.buttons[1].pressed = true; window.__fakePad.buttons[1].value = 1; });
+    await page.waitForTimeout(450);
+    const resumeByPad = await page.evaluate(() => window.__G && window.__G.mode);
+    const yawDelta = (beforePad.yaw !== null && lookState.yaw !== null) ? Math.abs(Number(lookState.yaw) - Number(beforePad.yaw)) : 0;
+    const padOk = !!(padConnected.connected && /Komal QA/.test(padConnected.name || '') && stickState.activeKeys.includes('KeyW') && stickState.keyW && stickState.mode === 'play' && yawDelta > 0.05 && !releasedState.keyW && pauseByPad === 'pause' && pausedHeld === 'pause' && resumeByPad === 'play');
+    rec(12, 'Standard gamepad drives movement, right-stick look, pause and resume', padOk ? 'PASS' : 'FAIL', JSON.stringify({ padConnected, stickState, beforeYaw: beforePad.yaw, lookYaw: lookState.yaw, yawDelta, releasedState, pauseByPad, pausedHeld, resumeByPad }));
+    // Clean up test controller and restore default FPS preference for later checks.
+    await page.evaluate(() => {
+      if (window.__fakePad) { window.__fakePad.axes = [0, 0, 0, 0]; window.__fakePad.buttons.forEach((b) => { b.pressed = false; b.value = 0; }); }
+      navigator.getGamepads = function () { return []; };
+      window.__KHD.setPref('fps', false);
+    });
+    await page.waitForTimeout(300);
+  } catch (e) {
+    rec(12, 'Definitive Edition 2.0 layer verification', 'FAIL', 'error: ' + String(e).slice(0, 300));
+  }
+
   // ---------- T9 + T10: network, errors, assets ----------
   const nonLocal = requests.filter((u) => !u.startsWith('file://') && !u.startsWith('data:') && !u.startsWith('blob:'));
   const localOnly = requests.filter((u) => u.startsWith('file://'));

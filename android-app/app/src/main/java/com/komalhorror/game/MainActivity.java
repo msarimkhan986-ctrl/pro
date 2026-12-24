@@ -14,6 +14,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.window.OnBackInvokedDispatcher;
 import android.webkit.ConsoleMessage;
 import android.webkit.JsPromptResult;
@@ -53,8 +54,24 @@ public class MainActivity extends Activity {
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
-        webView = new WebView(this);
+        webView = new WebView(this) {
+            @Override
+            public boolean dispatchKeyEvent(KeyEvent event) {
+                if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+                    Log.i(TAG, "WebView Back event action=" + event.getAction()
+                            + " repeat=" + event.getRepeatCount());
+                    if (event.getAction() == KeyEvent.ACTION_DOWN
+                            && event.getRepeatCount() == 0) {
+                        MainActivity.this.handleBack();
+                    }
+                    return true;
+                }
+                return super.dispatchKeyEvent(event);
+            }
+        };
         webView.setBackgroundColor(Color.BLACK);
+        webView.setFocusable(true);
+        webView.setFocusableInTouchMode(true);
 
         FrameLayout root = new FrameLayout(this);
         root.addView(
@@ -64,12 +81,12 @@ public class MainActivity extends Activity {
                         ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
 
-        // Hardware Back is routed to the game's own pause handler on every
-        // supported Android version. The manifest opts into the legacy path so
-        // Android 13-14 deliver KEYCODE_BACK to dispatchKeyEvent() below.
-        // Android 15+ (API 35+) ignores that opt-out and enables predictive
-        // Back by default, so register the dispatcher callback there as well.
-        if (Build.VERSION.SDK_INT >= 35) {
+        webView.requestFocus();
+
+        // Register predictive Back after the window has real content, and keep
+        // legacy dispatchKeyEvent()/onKeyDown() handlers below as fallbacks for
+        // Android versions or devices where KEYCODE_BACK is delivered instead.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT,
                     this::handleBack);
@@ -225,7 +242,14 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        Log.i(TAG, "Window focus changed: " + hasFocus);
+    }
+
+    @Override
     public void onBackPressed() {
+        Log.i(TAG, "Activity onBackPressed");
         handleBack();
     }
 
@@ -234,6 +258,8 @@ public class MainActivity extends Activity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+            Log.i(TAG, "Activity dispatchKeyEvent BACK action=" + event.getAction()
+                    + " repeat=" + event.getRepeatCount());
             // Act on the first ACTION_DOWN instead of ACTION_UP: when the
             // Activity consumes BACK on down, the framework can mark the paired
             // UP as canceled, which previously skipped handleBack() entirely.
@@ -245,8 +271,39 @@ public class MainActivity extends Activity {
         return super.dispatchKeyEvent(event);
     }
 
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            Log.i(TAG, "Activity onKeyDown BACK repeat=" + event.getRepeatCount());
+            if (event.getRepeatCount() == 0) {
+                handleBack();
+            }
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+
+    @Override
+    public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            Log.i(TAG, "Activity onKeyUp BACK");
+            return true;
+        }
+        return super.onKeyUp(keyCode, event);
+    }
+
     private void handleBack() {
         long now = SystemClock.uptimeMillis();
+        // Close any soft keyboard that an earlier Game ID edit left open.
+        try {
+            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            View decor = getWindow().getDecorView();
+            if (imm != null && decor != null && imm.isActive()) {
+                imm.hideSoftInputFromWindow(decor.getWindowToken(), 0);
+            }
+        } catch (Exception ignored) {
+            // Keyboard cleanup must never block Back handling.
+        }
         // Absorb a duplicate callback from the same physical press while still
         // allowing a deliberate second Back (~300ms later) to resume gameplay.
         if (now - lastBackHandledAt < 150) {

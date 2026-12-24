@@ -739,10 +739,11 @@
     if (prefs.fps && g && g.mode === 'play' && !S.open && !khxOpen) {
       S.frames++;
       S.fpsAcc += dt;
-      if (S.fpsAcc >= 0.5) {
+      if (S.fpsAcc >= 0.25) {
         S.fps = Math.max(1, Math.round(S.frames / S.fpsAcc));
         S.frames = 0;
         S.fpsAcc = 0;
+        updateFpsChip();
       }
     } else {
       S.frames = 0;

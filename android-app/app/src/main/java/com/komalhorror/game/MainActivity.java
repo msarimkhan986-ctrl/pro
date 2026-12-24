@@ -45,14 +45,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        // Hardware Back is routed to the game's own pause handler on every
-        // supported Android version: OnBackInvokedCallback on API 33+, and the
-        // legacy onBackPressed()/dispatchKeyEvent() path on older releases.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                    OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-                    this::handleBack);
-        }
         // Allow Chrome DevTools Protocol inspection (adb forward + CDP) ONLY on
         // debuggable builds, so automated on-emulator audits can drive the real
         // WebView. Release builds keep debugging disabled.
@@ -71,6 +63,22 @@ public class MainActivity extends Activity {
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
+
+        // Hardware Back is routed to the game's own pause handler on every
+        // supported Android version. The manifest opts into the legacy path so
+        // Android 13-14 deliver KEYCODE_BACK to dispatchKeyEvent() below.
+        // Android 15+ ignores the opt-out, so register the predictive callback
+        // whenever the platform reports it is enabled (the window dispatcher
+        // now exists because setContentView() has attached the content view).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            boolean predictiveBack = getOnBackInvokedDispatcher().isOnBackInvokedCallbackEnabled();
+            Log.i(TAG, "OnBackInvokedCallback enabled=" + predictiveBack);
+            if (predictiveBack) {
+                getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                        OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                        this::handleBack);
+            }
+        }
 
         WebSettings s = webView.getSettings();
         // Game logic and the inline WebAssembly voice engine.

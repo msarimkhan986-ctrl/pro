@@ -370,7 +370,7 @@
     var lx = Number(axes[2] || 0);
     var ly = Number(axes[3] || 0);
     var ldz = 0.16;
-    if (g.p && !g.p.hide && (Math.abs(lx) > ldz || Math.abs(ly) > ldz)) {
+    if (g.p && (Math.abs(lx) > ldz || Math.abs(ly) > ldz)) {
       var sx = Math.abs(lx) > ldz ? (lx - Math.sign(lx) * ldz) / (1 - ldz) : 0;
       var sy = Math.abs(ly) > ldz ? (ly - Math.sign(ly) * ldz) / (1 - ldz) : 0;
       var safeDt = Math.max(0, Math.min(dt, 0.05));
@@ -417,7 +417,10 @@
       var batt = null;
       if (p.batt !== undefined && p.batt !== null) {
         var b = Number(p.batt);
-        if (isFinite(b)) batt = Math.round(Math.max(0, Math.min(1, b)) * 100);
+        if (isFinite(b)) {
+          if (b > 0 && b <= 1.01) b = b * 100;
+          batt = Math.round(Math.max(0, Math.min(100, b)));
+        }
       }
       var posture = (p.hide || p.hid || p.hidden) ? 'Hidden' : (p.crouch ? 'Crouched' : 'Standing');
       rows = [

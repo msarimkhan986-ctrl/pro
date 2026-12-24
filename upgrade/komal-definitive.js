@@ -546,6 +546,9 @@
     if (!S.refs.vaultState) return;
     if (!S.vault) S.vault = loadVault();
     var restoreBtn = S.refs.vaultRestore;
+    var exportBtn = S.refs.vaultExport;
+    var hasExportable = !!exportableEntries();
+    if (exportBtn) exportBtn.disabled = !hasExportable;
     if (!S.vault.length) {
       S.refs.vaultState.textContent = 'No save snapshot yet — start or save a game once.';
       if (restoreBtn) restoreBtn.disabled = true;
@@ -953,6 +956,9 @@
       vaultState: q('khdVaultState'),
       vaultNow: q('khdVaultNow'),
       vaultRestore: q('khdVaultRestore'),
+      vaultExport: q('khdVaultExport'),
+      vaultImport: q('khdVaultImport'),
+      backupText: q('khdBackupText'),
       msg: q('khdMsg'),
       close: q('khdClose'),
       fpsChip: fpsChip
@@ -989,6 +995,7 @@
           keys: top ? Object.keys(top.entries || {}).length : 0
         },
         fps: S.fps,
+        backup: { ready: !!S.exportText, length: S.exportText ? S.exportText.length : 0 },
         lifecycle: {
           backgrounds: S.lifecycle.backgrounds,
           foregrounds: S.lifecycle.foregrounds,
@@ -1002,6 +1009,9 @@
     closeOverlay: closeOverlay,
     snapshotNow: snapshotNow,
     restoreLatestVault: restoreLatestVault,
+    exportBackup: exportBackup,
+    parseBackup: parseBackup,
+    importBackup: importBackup,
     prepareBackground: prepareBackground,
     onForeground: onForeground
   };

@@ -634,6 +634,47 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     rec(12, 'Definitive Journal opens from pause, shows live run summary, persists settings and closes with Escape', (journalOk && settingsOk) ? 'PASS' : 'FAIL', JSON.stringify({ version: def0 && def0.version, inPause, launcherVisible, openState, closedState, sensState, fpsPref, fpsChip }));
     rec(12, 'Offline save vault snapshots and restores a corrupted save key', vaultOk ? 'PASS' : 'FAIL', JSON.stringify({ vault0, forcedSnapshot, vaultAfterButton, snapshotMsg, restoredRawMatches: restored.raw === saveBefore, restoreMsg: restored.msg, restoredVault: restored.vault }));
 
+    // Portable offline backup: export must be checksum-protected; a tampered backup
+    // must be rejected without mutating saves; a valid backup must restore the exact save.
+    try {
+      const exp0 = await page.evaluate(() => {
+        const raw = window.__KHD.exportBackup();
+        let meta = null;
+        try {
+          const o = JSON.parse(raw);
+          meta = { len: raw.length, format: o.format, version: o.version, keys: o.keys, sum: o.sum, entryKeys: Object.keys(o.entries || {}) };
+        } catch (e) { meta = { err: String(e) }; }
+        return { raw, meta };
+      });
+      await page.locator('#khdVaultExport').click();
+      await page.waitForTimeout(150);
+      const exportUi = await page.locator('#khdBackupText').inputValue();
+      const exportMsg = await page.locator('#khdMsg').textContent();
+      const badRaw = await page.evaluate((raw) => {
+        try { const o = JSON.parse(raw); o.sum = o.sum === '00000000' ? '11111111' : '00000000'; return JSON.stringify(o); } catch (_) { return ''; }
+      }, exp0.raw);
+      const corrupted = 'corrupt-before-import';
+      await page.evaluate((v) => localStorage.setItem('aakhri-saans-save-1', v), corrupted);
+      await page.locator('#khdBackupText').fill(badRaw);
+      await page.locator('#khdVaultImport').click();
+      await page.waitForTimeout(150);
+      const rejectMsg = await page.locator('#khdMsg').textContent();
+      const afterReject = await page.evaluate(() => localStorage.getItem('aakhri-saans-save-1'));
+      await page.locator('#khdBackupText').fill(exp0.raw);
+      await page.locator('#khdVaultImport').click();
+      await page.waitForTimeout(200);
+      const importMsg = await page.locator('#khdMsg').textContent();
+      const afterImport = await page.evaluate(() => ({
+        raw: localStorage.getItem('aakhri-saans-save-1'),
+        vault: window.__KHD.status().vault,
+        contDisabled: (document.getElementById('bCont') || {}).disabled
+      }));
+      const backupOk = !!(exp0.meta && !exp0.meta.err && exp0.meta.format === 'komal-save-vault' && exp0.meta.version === 1 && exp0.meta.keys >= 1 && exportUi === exp0.raw && /checksum protected/i.test(exportMsg || '') && badRaw && /Import rejected \(checksum\)/i.test(rejectMsg || '') && afterReject === corrupted && /Backup imported/i.test(importMsg || '') && afterImport.raw === saveBefore && afterImport.vault.valid && afterImport.vault.count >= 1);
+      rec(12, 'Portable offline save backup exports with checksum, rejects tampered import safely and restores exact save', backupOk ? 'PASS' : 'FAIL', JSON.stringify({ meta: exp0.meta, exportUiLen: (exportUi || '').length, exportMsg, rejectMsg, afterReject, importMsg, afterImportRawMatches: afterImport.raw === saveBefore, afterImportVault: afterImport.vault, contDisabled: afterImport.contDisabled }));
+    } catch (e) {
+      rec(12, 'Portable offline save backup export/import integrity', 'FAIL', 'error: ' + String(e).slice(0, 300));
+    }
+
     // Controller path: inject a standards-shaped gamepad and verify movement key, right-stick look, pause and resume.
     await page.evaluate(() => {
       window.__fakePad = {

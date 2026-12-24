@@ -24,7 +24,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GAME_SHA256: "3017b12e07364ec165a27526224970b17fe70cf789ea9c196f9a6cdd01d634de"
+  # Immutable original upload/backup: never edited, verified independently on every build.
+  BACKUP_GAME_SHA256: "3017b12e07364ec165a27526224970b17fe70cf789ea9c196f9a6cdd01d634de"
+  # Current patched working game (Komal-5.6.html); must match the bundled APK asset.
+  GAME_SHA256: "c895d34aadf49538fa33ba772a94a454f3d7f01b794fa21a0d7066b19ce92471"
 
 jobs:
   build-apk:
@@ -79,11 +82,14 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Verify bundled game file is byte-identical to the verified backup
+      - name: Verify original backup is untouched and APK asset matches patched source
         working-directory: android-app
         run: |
           set -euo pipefail
+          echo "$BACKUP_GAME_SHA256  ../backups/komal-horror-5.6-source/Komal-5.6.html" | sha256sum -c -
           echo "$GAME_SHA256  app/src/main/assets/Komal-5.6.html" | sha256sum -c -
+          cmp app/src/main/assets/Komal-5.6.html ../Komal-5.6.html
+          echo "Original backup remains unchanged; embedded game matches patched source Komal-5.6.html"
 
       - name: Build debug APK (self-signed, installable on device)
         working-directory: android-app
@@ -263,15 +269,16 @@ jobs:
           NOTES_FILE="$(mktemp)"
           cat > "$NOTES_FILE" <<EOF
           Offline Android APK for KOMAL HORROR 5.6, built automatically by GitHub Actions
-          from the verified game file.
+          from the patched game source (original verified backup remains unchanged).
 
           - APK file: $ASSET ($APK_SIZE bytes)
             APK SHA-256: $APK_SHA
             This is the exact hash of the asset attached below. Every new build re-signs the
             APK with fresh timestamps, so the APK file hash changes on each rebuild.
           - Embedded game file: assets/Komal-5.6.html
-            Game SHA-256: 3017b12e07364ec165a27526224970b17fe70cf789ea9c196f9a6cdd01d634de
-            This value never changes; it proves the APK contains your exact verified game file.
+            Patched game SHA-256: $GAME_SHA256
+            Original backup SHA-256: $BACKUP_GAME_SHA256 (immutable, preserved separately)
+            The APK contains the patched working game source, verified byte-for-byte.
           - Permissions requested: none (no INTERNET permission -> fully offline)
           - Signed with the Android debug keystore (self-signed; for sideloading, not Play Store)
           - Verified before publishing: aapt2 reports zero uses-permission, apksigner verify passes,

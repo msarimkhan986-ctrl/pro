@@ -407,8 +407,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       // without replaying the full opening sequence (same setup as audit-android.cjs).
       const proNow = await page.evaluate(() => !!(window.__G && window.__G.pro));
       if (proNow) {
-        await page.evaluate(() => { if (window.__G) window.__G.pro = 0; });
-        console.log('cleared prologue flag for save-path test (k.pro 1 -> 0)');
+        // A real save is only allowed after the prologue: k.pro=0 AND flags.entered=1.
+        // Without flags.entered=1, Continue intentionally replays the opening prologue.
+        await page.evaluate(() => { const g = window.__G; if (!g) return; g.pro = 0; if (g.flags) g.flags.entered = 1; });
+        console.log('prepared post-prologue save state (k.pro=0, flags.entered=1)');
       }
       await page.locator('#pSave').click();
       await page.waitForTimeout(800);
@@ -458,9 +460,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     } else if (posLoaded && posBefore) {
       dPos = +Math.hypot(posLoaded.x - posBefore.x, posLoaded.z - posBefore.z).toFixed(3);
     }
-    t8 = !!(saveRaw && saveObj && contVisible && st.mode === 'play' && dPos !== null && dPos < 2.5);
-    rec(8, 'Save persists, page reload, Continue restores position', t8 ? 'PASS' : 'FAIL',
-      `saveStored=${!!saveRaw} size=${saveRaw ? saveRaw.length : 0} continueVisible=${contVisible} modeAfter=${st.mode} posLoaded=${JSON.stringify(posLoaded)} dPos=${dPos}`);
+    const missionRestored = !!(saveObj && typeof saveObj.m === 'number' && st.m === saveObj.m && st.m !== 6);
+    t8 = !!(saveRaw && saveObj && contVisible && st.mode === 'play' && missionRestored && dPos !== null && dPos < 1.0);
+    rec(8, 'Save persists, page reload, Continue restores position and mission', t8 ? 'PASS' : 'FAIL',
+      `saveStored=${!!saveRaw} size=${saveRaw ? saveRaw.length : 0} continueVisible=${contVisible} modeAfter=${st.mode} mission=${saveObj && saveObj.m}->${st.m} posLoaded=${JSON.stringify(posLoaded)} dPos=${dPos}`);
   } catch (e) {
     rec(8, 'Save/load round trip', 'FAIL', 'error: ' + String(e).slice(0, 240));
   }

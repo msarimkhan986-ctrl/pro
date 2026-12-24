@@ -909,25 +909,52 @@ async function main() {
   let t6Back = false;
   try {
     if (st.mode === 'play') {
+      const blur = async () => cdp.evaluate(`(() => {
+        const a = document.activeElement;
+        const tag = a ? (a.tagName + (a.id ? '#' + a.id : '')) : 'none';
+        try { if (a && typeof a.blur === 'function') a.blur(); } catch (e) {}
+        return tag;
+      })()`, true, 10000).catch(() => 'unknown');
+      const activeBefore = await blur();
       await sleep(300);
-      adb(['shell', 'input', 'keyevent', 'KEYCODE_BACK'], { timeout: 20000 });
-      let pausedState = {};
-      let paused = false;
-      for (let i = 0; i < 25; i++) {
-        await sleep(300);
-        pausedState = await state().catch(() => ({}));
-        if (pausedState.mode === 'pause') { paused = true; break; }
-      }
-      rec(6, 'Hardware Back opens in-game pause instead of closing app', paused ? 'PASS' : 'FAIL',
-        `mode=${pausedState.mode} pro=${pausedState.pro}`);
-      let resumed = false, resumedState = {};
-      if (paused) {
-        adb(['shell', 'input', 'keyevent', 'KEYCODE_BACK'], { timeout: 20000 });
+      const waitMode = async (expected) => {
+        let s = {};
         for (let i = 0; i < 25; i++) {
           await sleep(300);
-          resumedState = await state().catch(() => ({}));
-          if (resumedState.mode === 'play') { resumed = true; break; }
+          s = await state().catch(() => ({}));
+          if (s.mode === expected) return { ok: true, s };
         }
+        return { ok: false, s };
+      };
+      const sendBack = () => adb(['shell', 'input', 'keyevent', 'KEYCODE_BACK'], { timeout: 20000 });
+      const focusNow = () => {
+        try {
+          const win = adb(['shell', 'dumpsys', 'window'], { timeout: 20000 });
+          return (String(win).split('\n').find((l) => l.includes('mCurrentFocus')) || '').trim();
+        } catch (e) { return ''; }
+      };
+      sendBack();
+      let pauseResult = await waitMode('pause');
+      if (!pauseResult.ok) {
+        // A visible IME can consume the first Back. Blur/retry once and record
+        // the focused window so a real wrapper failure stays diagnosable.
+        console.log('T6 first Back did not pause; activeElement=' + activeBefore
+          + ' focus=' + focusNow().slice(0, 200));
+        await blur();
+        await sleep(400);
+        sendBack();
+        pauseResult = await waitMode('pause');
+      }
+      const paused = pauseResult.ok;
+      rec(6, 'Hardware Back opens in-game pause instead of closing app', paused ? 'PASS' : 'FAIL',
+        `mode=${pauseResult.s.mode} pro=${pauseResult.s.pro} active=${activeBefore} focus=${focusNow().slice(0, 160)}`);
+      let resumed = false, resumedState = {};
+      if (paused) {
+        await sleep(300);
+        sendBack();
+        const resumeResult = await waitMode('play');
+        resumed = resumeResult.ok;
+        resumedState = resumeResult.s;
         rec(6, 'Hardware Back from pause resumes gameplay', resumed ? 'PASS' : 'FAIL',
           `mode=${resumedState.mode}`);
       } else {

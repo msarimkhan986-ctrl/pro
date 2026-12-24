@@ -22,7 +22,6 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.window.OnBackInvokedDispatcher;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 
@@ -45,11 +44,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                    OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-                    this::handleBack);
-        }
+        // Hardware Back is handled through onBackPressed()/dispatchKeyEvent().
+        // The manifest opts out of OnBackInvokedCallback so this legacy path stays
+        // deterministic on API 33+ emulators and devices.
         // Allow Chrome DevTools Protocol inspection (adb forward + CDP) ONLY on
         // debuggable builds, so automated on-emulator audits can drive the real
         // WebView. Release builds keep debugging disabled.
@@ -225,7 +222,10 @@ public class MainActivity extends Activity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
-            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
+            // Act on the first ACTION_DOWN instead of ACTION_UP: when the
+            // Activity consumes BACK on down, the framework can mark the paired
+            // UP as canceled, which previously skipped handleBack() entirely.
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                 handleBack();
             }
             return true;
@@ -235,6 +235,8 @@ public class MainActivity extends Activity {
 
     private void handleBack() {
         long now = SystemClock.uptimeMillis();
+        // Absorb a duplicate callback from the same physical press while still
+        // allowing a deliberate second Back (~300ms later) to resume gameplay.
         if (now - lastBackHandledAt < 150) {
             return;
         }

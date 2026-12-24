@@ -1,5 +1,7 @@
 # KOMAL HORROR 5.6 — Phase 6 Final Audit, Fixes and Delivery Report
 
+> **Historical report — superseded 2026-12-24 by [PHASE17_FINAL_REPORT.md](PHASE17_FINAL_REPORT.md).** The APK hashes and CI run below belong to the Phase 6 build; use [README.md](README.md) and the final report for the current verified APK.
+
 Date: 2026-12-24  
 Repository: `msarimkhan986-ctrl/pro` — branch `appjet`  
 Final verified commit: `798088c9bfc30071c8daf5bf6a2cdd03bf16d44a` (short `798088c`)  

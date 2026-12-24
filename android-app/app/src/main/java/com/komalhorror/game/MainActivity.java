@@ -7,7 +7,9 @@ import android.content.pm.ApplicationInfo;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.util.Log;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -218,7 +220,26 @@ public class MainActivity extends Activity {
         handleBack();
     }
 
+    private long lastBackHandledAt = 0;
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
+                handleBack();
+            }
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
     private void handleBack() {
+        long now = SystemClock.uptimeMillis();
+        if (now - lastBackHandledAt < 150) {
+            return;
+        }
+        lastBackHandledAt = now;
+        Log.i(TAG, "Hardware Back routed to game WebView");
         if (webView == null) {
             finish();
             return;
@@ -248,6 +269,7 @@ public class MainActivity extends Activity {
                 "return 'handled';}" +
                 "return 'exit';})()";
         webView.evaluateJavascript(script, value -> {
+            Log.i(TAG, "Hardware Back JS result=" + value);
             if (!"\"handled\"".equals(value)) {
                 finish();
             }

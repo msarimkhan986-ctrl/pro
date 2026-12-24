@@ -214,6 +214,15 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         if (webView != null) {
+            // Ask the game layer to save the active run, pause gameplay and drop
+            // held inputs before WebView timers are frozen by the OS background.
+            try {
+                webView.evaluateJavascript(
+                        "(function(){try{if(window.__KHD&&window.__KHD.prepareBackground){return window.__KHD.prepareBackground();}}catch(e){}return null;})()",
+                        value -> Log.i(TAG, "Background prepare JS result=" + value));
+            } catch (Exception e) {
+                Log.w(TAG, "Background prepare hook failed", e);
+            }
             webView.onPause();
             webView.pauseTimers();
         }
@@ -226,6 +235,14 @@ public class MainActivity extends Activity {
         if (webView != null) {
             webView.resumeTimers();
             webView.onResume();
+            // Clear stale input and record the foreground handoff so resume is clean.
+            try {
+                webView.evaluateJavascript(
+                        "(function(){try{if(window.__KHD&&window.__KHD.onForeground){return window.__KHD.onForeground();}}catch(e){}return null;})()",
+                        value -> Log.i(TAG, "Foreground resume JS result=" + value));
+            } catch (Exception e) {
+                Log.w(TAG, "Foreground resume hook failed", e);
+            }
         }
         applyImmersiveFullScreen();
     }
@@ -245,6 +262,10 @@ public class MainActivity extends Activity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         Log.i(TAG, "Window focus changed: " + hasFocus);
+        if (hasFocus) {
+            // Re-assert immersive fullscreen after notification shade or dialogs.
+            applyImmersiveFullScreen();
+        }
     }
 
     @Override

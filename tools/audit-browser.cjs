@@ -685,6 +685,24 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       window.__KHD.setPref('fps', false);
     });
     await page.waitForTimeout(300);
+
+    // Background/foreground lifecycle handoff used by the Android shell: save active run, pause play, drop held input, then clean resume.
+    await page.evaluate(() => { window.__lastBg = window.__KHD.prepareBackground(); });
+    await page.waitForTimeout(450);
+    const bgState = await page.evaluate(() => {
+      const g = window.__G;
+      return {
+        mode: g && g.mode,
+        savePresent: Object.keys(localStorage).some((k) => k.indexOf('aakhri-saans-save-') === 0),
+        vault: window.__KHD.status().vault,
+        lifecycle: window.__KHD.status().lifecycle,
+        anyKeyHeld: !!(g && g.keys && Object.keys(g.keys).some((k) => g.keys[k]))
+      };
+    });
+    const fgState = await page.evaluate(() => { window.__KHD.onForeground(); return window.__KHD.status().lifecycle; });
+    await page.waitForTimeout(200);
+    const bgOk = !!(bgState.mode === 'pause' && bgState.savePresent && bgState.vault.valid && bgState.vault.count >= 1 && bgState.lifecycle.backgrounds >= 1 && bgState.lifecycle.lastBackgroundAt > 0 && !bgState.anyKeyHeld && fgState.foregrounds >= 1 && fgState.lastForegroundAt >= fgState.lastBackgroundAt);
+    rec(12, 'Background prepare saves run, pauses gameplay, clears held input; foreground hook resumes cleanly', bgOk ? 'PASS' : 'FAIL', JSON.stringify({ bgState, fgState }));
   } catch (e) {
     rec(12, 'Definitive Edition 2.0 layer verification', 'FAIL', 'error: ' + String(e).slice(0, 300));
   }

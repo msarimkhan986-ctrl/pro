@@ -1278,10 +1278,25 @@ async function main() {
     const d0 = await cdp.evaluate("(() => window.__KHD ? { version: window.__KHD.version, status: window.__KHD.status() } : null)()", true, 30000);
     const dOpen = await cdp.evaluate("(() => { if (!window.__KHD) return null; window.__KHD.openOverlay(); const ov = document.getElementById('khdOverlay'); return { open: window.__KHD.status().open, text: ov ? (ov.innerText || '') : '' }; })()", true, 30000);
     const dClose = await cdp.evaluate("(() => { if (!window.__KHD) return null; window.__KHD.closeOverlay(); return window.__KHD.status(); })()", true, 30000);
-    const dOk = !!(d0 && d0.version === '2.0.0' && d0.status && d0.status.vault && d0.status.vault.count > 0 && d0.status.vault.valid && dOpen && dOpen.open && /Field Journal/i.test(dOpen.text) && dClose && dClose.open === false);
+    const dOk = !!(d0 && d0.version === '2.0.1' && d0.status && d0.status.vault && d0.status.vault.count > 0 && d0.status.vault.valid && dOpen && dOpen.open && /Field Journal/i.test(dOpen.text) && dClose && dClose.open === false);
     rec(12, 'Definitive layer bundled: Journal opens, live stats render and offline save vault is valid', dOk ? 'PASS' : 'FAIL', JSON.stringify({ version: d0 && d0.version, vault: d0 && d0.status && d0.status.vault, opened: dOpen && dOpen.open, journalText: dOpen ? dOpen.text.slice(0, 180) : '', closed: dClose && !dClose.open, prefs: d0 && d0.status && d0.status.prefs }));
   } catch (e) {
     rec(12, 'Definitive layer bundled: Journal opens, live stats render and offline save vault is valid', 'FAIL', 'error: ' + String(e).slice(0, 300));
+  }
+
+  // ---------- T12b: Android background/foreground lifecycle handoff ----------
+  try {
+    const lcBefore = await cdp.evaluate("(() => window.__KHD && window.__KHD.status ? window.__KHD.status().lifecycle : null)()", true, 30000);
+    adb(['shell', 'input', 'keyevent', '3'], { allowFail: true, timeout: 15000 });
+    await sleep(1200);
+    adb(['shell', 'am', 'start', '-n', PKG + '/.MainActivity'], { allowFail: true, timeout: 15000 });
+    await sleep(1000);
+    const lcReady = await waitExpr(cdp, "(() => { const k = window.__KHD; const l = k && k.status().lifecycle; return !!(l && l.backgrounds >= 1 && l.foregrounds >= 1); })()", 25000, 1000).catch(() => false);
+    const lcAfter = await cdp.evaluate("(() => { const k = window.__KHD; const g = window.__G; return k && k.status ? { mode: g && g.mode, savePresent: Object.keys(localStorage).some((x) => x.indexOf('aakhri-saans-save-') === 0), lifecycle: k.status().lifecycle } : null; })()", true, 30000);
+    const lcOk = !!(lcReady && lcAfter && lcAfter.mode === 'pause' && lcAfter.savePresent && lcAfter.lifecycle.backgrounds >= 1 && lcAfter.lifecycle.foregrounds >= 1 && lcAfter.lifecycle.lastBackgroundAt > 0 && lcAfter.lifecycle.lastForegroundAt >= lcAfter.lifecycle.lastBackgroundAt);
+    rec(12, 'Android pause/resume lifecycle hook saves, pauses and foregrounds cleanly', lcOk ? 'PASS' : 'FAIL', JSON.stringify({ lcBefore, lcReady, lcAfter }));
+  } catch (e) {
+    rec(12, 'Android pause/resume lifecycle hook saves, pauses and foregrounds cleanly', 'FAIL', 'error: ' + String(e).slice(0, 400));
   }
 
   // ---------- T9 + T10: network, errors, process health, logcat ----------

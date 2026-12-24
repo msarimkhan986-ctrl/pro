@@ -1,4 +1,4 @@
-/* KOMAL HORROR 5.6 — Definitive Edition 2.0 offline layer (2026)
+/* KOMAL HORROR 5.6 — Definitive Edition 2.0.1 offline layer (2026)
  * Standalone, dependency-free, rollback-safe add-on for the existing game:
  *   - Standard gamepad support with on-screen status and sensitivity control
  *   - Field Journal overlay with live run summary and full control reference
@@ -10,7 +10,7 @@
   'use strict';
   if (window.__KHD && window.__KHD.version) return;
 
-  var VERSION = '2.0.0';
+  var VERSION = '2.0.1';
   var PREF_KEY = 'komal-definitive-prefs-v1';
   var VAULT_KEY = 'komal-definitive-vault-v1';
   var VAULT_LIMIT = 3;
@@ -35,7 +35,8 @@
       heldE: false,
       owned: {},
       hold: false
-    }
+    },
+    lifecycle: { backgrounds: 0, foregrounds: 0, lastBackgroundAt: 0, lastForegroundAt: 0 }
   };
 
   function loadPrefs() {
@@ -620,6 +621,44 @@
     });
   }
 
+  function prepareBackground() {
+    var g = window.__G;
+    var modeBefore = g ? g.mode : '';
+    var saved = false;
+    var pausedNow = false;
+    if (S.open) closeOverlay();
+    if (g && !g.fin && (modeBefore === 'play' || modeBefore === 'pause')) {
+      var saveBtn = document.getElementById('pSave');
+      if (saveBtn && typeof saveBtn.click === 'function') {
+        try {
+          saveBtn.click();
+          saved = true;
+        } catch (_) {}
+      }
+    }
+    var snapped = snapshotNow(true);
+    releasePad();
+    clearGameInput();
+    if (g && g.mode === 'play' && !g.fin) {
+      tapKey('Escape');
+      pausedNow = true;
+    }
+    S.lifecycle.lastBackgroundAt = Date.now();
+    S.lifecycle.backgrounds++;
+    return { saved: saved, snapshot: snapped, paused: pausedNow, modeBefore: modeBefore, modeAfter: g ? g.mode : '' };
+  }
+
+  function onForeground() {
+    S.lifecycle.lastForegroundAt = Date.now();
+    S.lifecycle.foregrounds++;
+    releasePad();
+    clearGameInput();
+    if (S.vault) snapshotNow(false);
+    renderVault();
+    updatePadUI();
+    return { mode: window.__G ? window.__G.mode : '', backgrounds: S.lifecycle.backgrounds, foregrounds: S.lifecycle.foregrounds };
+  }
+
   function openOverlay() {
     if (S.open) return;
     var g = window.__G;
@@ -829,14 +868,22 @@
           sum: top ? top.sum : null,
           keys: top ? Object.keys(top.entries || {}).length : 0
         },
-        fps: S.fps
+        fps: S.fps,
+        lifecycle: {
+          backgrounds: S.lifecycle.backgrounds,
+          foregrounds: S.lifecycle.foregrounds,
+          lastBackgroundAt: S.lifecycle.lastBackgroundAt,
+          lastForegroundAt: S.lifecycle.lastForegroundAt
+        }
       };
     },
     setPref: setPref,
     openOverlay: openOverlay,
     closeOverlay: closeOverlay,
     snapshotNow: snapshotNow,
-    restoreLatestVault: restoreLatestVault
+    restoreLatestVault: restoreLatestVault,
+    prepareBackground: prepareBackground,
+    onForeground: onForeground
   };
 
   if (document.readyState === 'loading') {

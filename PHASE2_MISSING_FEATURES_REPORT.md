@@ -1,5 +1,7 @@
 # KOMAL HORROR 5.6 — Phase 2 Inspection and Missing-Features Report
 
+> **Historical pre-fix report (2026-12-24).** Issues B1–B3 listed below were fixed and re-verified; see [`PHASE6_FINAL_REPORT.md`](PHASE6_FINAL_REPORT.md) for the final PASS / FAIL / NOT TESTED status, verified APK link and hashes, and remaining limitations.
+
 Date: 2026-12-24  
 Repository: `msarimkhan986-ctrl/pro` (branch `appjet`)  
 Inspected game file: `Komal-5.6.html`  

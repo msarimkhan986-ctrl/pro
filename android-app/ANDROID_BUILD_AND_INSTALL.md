@@ -3,32 +3,35 @@
 This folder is a complete Android Studio project that wraps your verified game
 file (`Komal-5.6.html`) in an offline Android WebView app.
 
-> **Status (honest):** the Android project source in this folder is complete and
-> was statically checked (asset hash, XML, manifest permissions). The APK **has
-> now been compiled successfully** by the repository's GitHub Actions workflow
-> and published as a GitHub Release asset, so you can download it directly
-> without a GitHub sign-in:
+> **Status (verified 2026-12-24):** the Android project in this folder is complete
+> and the APK was built, signed and installed on an Android API 34 x86_64
+> emulator by the repository's GitHub Actions workflow. It is published as a
+> direct GitHub Release asset (no GitHub sign-in needed):
 >
 > **https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/Komal-Horror-5.6-debug.apk**
-> (about 3.5 MB). The exact SHA-256 of the current APK file is printed in the
-> release notes on the [release page](https://github.com/msarimkhan986-ctrl/pro/releases/tag/komal-horror-5.6-apk).
-> Every rebuild re-signs the APK with fresh timestamps, so the APK file's own
-> hash changes from build to build; what never changes is the game file inside
-> it: `assets/Komal-5.6.html` SHA-256
-> `3017b12e07364ec165a27526224970b17fe70cf789ea9c196f9a6cdd01d634de`.
+> (3,494,750 bytes). The APK file SHA-256 is
+> `1f3331ba8a8403fb0f96e7fc3663436e82da616a86a41ced301e1804cd2d9ec0`.
+> Every rebuild re-signs the APK, so that file hash changes per build; the
+> embedded game file `assets/Komal-5.6.html` has SHA-256
+> `c1f284089e6136be1b12f9debaf0cf126f9b5b7acf6e26572df09116247c01e2`
+> (the verified original backup remains unchanged at
+> `3017b12e07364ec165a27526224970b17fe70cf789ea9c196f9a6cdd01d634de`).
 >
-> Build run [51073056678](https://github.com/msarimkhan986-ctrl/pro/actions/runs/51073056678)
-> passed every packaging check: zero permissions (no INTERNET), valid signature
-> (`apksigner verify`), and the game file inside the APK identical to the
-> verified backup. The published file was also downloaded from that public URL
-> into the AppJet workspace and re-checked: it is a valid APK whose
-> `assets/Komal-5.6.html` hashes to `3017b12e…d634de`, and its entries include
-> `AndroidManifest.xml`, `classes.dex`, `resources.arsc` and the launcher icons.
-> It has **not** been installed on an Android device from the AppJet workspace,
-> so on-device runtime behavior is still to be confirmed with the checklist in
-> section 5. You can also rebuild it with Android Studio (Option A) or the
-> command line (Option B). Android Studio's first sync needs internet to
-> download Gradle and the Android plugin; after that, building is local.
+> Verified CI run [51610567576](https://github.com/msarimkhan986-ctrl/pro/actions/runs/51610567576)
+> (commit `798088c`) passed both jobs: `build-apk` (asset hash check, zero
+> permissions / no INTERNET, `apksigner verify`, APK release asset) and
+> `emulator-audit` (installation, Game ID, New Game, 3D rendering/game loop,
+> WASD movement, touch camera drag, hardware Back pause/resume, offline
+> AudioContext/SFX/eSpeak voice signals, save/reload/Continue, zero network
+> requests, zero failed loads/JS/console errors/renderer crashes/fatal logcat;
+> **20 checks PASS, 0 FAIL, 0 NOT TESTED — ALL PASSED**). A fresh download was
+> also re-checked: its SHA-256 matches the release notes and its embedded
+> `assets/Komal-5.6.html` hashes to `c1f28408…c01e2`. On-device runtime has
+> **not** been tested on a physical phone; only an Android API 34 emulator was
+> used. You can rebuild with Android Studio (Option A), the command line
+> (Option B), or GitHub Actions (Option C). Android Studio's first sync needs
+> internet to download Gradle and the Android plugin; after that, building is
+> local. Full verified status and limits are in ../PHASE6_FINAL_REPORT.md.
 
 ## 1. What the app does
 
@@ -38,7 +41,7 @@ file (`Komal-5.6.html`) in an offline Android WebView app.
 | Package / applicationId | `com.komalhorror.game` |
 | Version | 5.6 (versionCode 1) |
 | Min Android | 7.0 (API 24) |
-| Game file | `app/src/main/assets/Komal-5.6.html` — byte-identical copy of the verified backup (`SHA-256 3017b12e07364ec165a27526224970b17fe70cf789ea9c196f9a6cdd01d634de`) |
+| Game file | `app/src/main/assets/Komal-5.6.html` — synchronized with the working `Komal-5.6.html` (`SHA-256 c1f284089e6136be1b12f9debaf0cf126f9b5b7acf6e26572df09116247c01e2`, including the small Phase 3 fixes; original backup remains `3017b12e…d634de`) |
 | Permissions | **None**. No `INTERNET` permission is declared. |
 | UI | Fullscreen WebView with hardware acceleration |
 
@@ -113,14 +116,14 @@ produces a self-signed, installable debug APK:
 the [release page](https://github.com/msarimkhan986-ctrl/pro/releases/tag/komal-horror-5.6-apk)
 (it changes on every rebuild because Android re-signs each build). The value to
 verify is the embedded game file `assets/Komal-5.6.html` =
-`3017b12e07364ec165a27526224970b17fe70cf789ea9c196f9a6cdd01d634de`.
+`c1f284089e6136be1b12f9debaf0cf126f9b5b7acf6e26572df09116247c01e2`.
 The workflow publishes this file automatically on every successful build as
 the asset of release tag `komal-horror-5.6-apk`
 ([release page](https://github.com/msarimkhan986-ctrl/pro/releases/tag/komal-horror-5.6-apk)).
 The same APK is also attached to each run as the artifact
 **Komal-Horror-5.6-debug-apk** (a ZIP containing `app-debug.apk`, about 1.5 MB;
 artifacts need a GitHub sign-in and are kept 30 days), e.g.
-[run 51073056678](https://github.com/msarimkhan986-ctrl/pro/actions/runs/51073056678).
+[run 51610567576](https://github.com/msarimkhan986-ctrl/pro/actions/runs/51610567576).
 
 To build it yourself:
 
@@ -152,7 +155,7 @@ unzip -l app/build/outputs/apk/debug/app-debug.apk | grep Komal-5.6.html
 unzip -p app/build/outputs/apk/debug/app-debug.apk assets/Komal-5.6.html | sha256sum
 ```
 
-The hash must equal `3017b12e07364ec165a27526224970b17fe70cf789ea9c196f9a6cdd01d634de`.
+The hash must equal `c1f284089e6136be1b12f9debaf0cf126f9b5b7acf6e26572df09116247c01e2`.
 
 ### Dependency verification, lockfiles and security-scan coverage
 
@@ -200,6 +203,8 @@ or any file transfer), tap it in the file manager, and allow
 - [ ] Mission 1 text appears in the HUD and controls respond
 - [ ] Rain/ambience is audible (turn volume up)
 - [ ] Komal's greeting / dialogue is spoken by the eSpeak voice engine
+- [ ] Pressing hardware Back pauses the game instead of closing the app
+- [ ] Save from pause, close/reopen the app, and Continue restores the position
 - [ ] Closing the app and reopening it keeps the Game ID (localStorage works)
 - [ ] Rotating the phone does not reload the game
 - [ ] Deleting a Game ID shows the confirmation dialog
@@ -235,6 +240,10 @@ android-app/
             └── values/{strings,colors,styles}.xml
 ```
 
-Your original files (`Komal-5.6.html` in the repository root and everything in
-`backups/komal-horror-5.6-source/`) were not modified — the Android app uses a
-byte-identical copy.
+The verified originals (`Komal.html` in the repository root and
+`backups/komal-horror-5.6-source/Komal-5.6.html`) are untouched at SHA-256
+`3017b12e…d634de`; the session-upload backup under
+`backups/komal-horror-session-upload/` is untouched as well. The working
+`Komal-5.6.html` and the Android asset copy are synchronized at SHA-256
+`c1f28408…c01e2` and contain the small Phase 3 fixes listed in
+`PHASE6_FINAL_REPORT.md`.

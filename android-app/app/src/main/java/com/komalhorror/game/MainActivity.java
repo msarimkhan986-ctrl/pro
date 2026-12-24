@@ -67,17 +67,15 @@ public class MainActivity extends Activity {
         // Hardware Back is routed to the game's own pause handler on every
         // supported Android version. The manifest opts into the legacy path so
         // Android 13-14 deliver KEYCODE_BACK to dispatchKeyEvent() below.
-        // Android 15+ ignores the opt-out, so register the predictive callback
-        // whenever the platform reports it is enabled (the window dispatcher
-        // now exists because setContentView() has attached the content view).
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            boolean predictiveBack = getOnBackInvokedDispatcher().isOnBackInvokedCallbackEnabled();
-            Log.i(TAG, "OnBackInvokedCallback enabled=" + predictiveBack);
-            if (predictiveBack) {
-                getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                        OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-                        this::handleBack);
-            }
+        // Android 15+ (API 35+) ignores that opt-out and enables predictive
+        // Back by default, so register the dispatcher callback there as well.
+        if (Build.VERSION.SDK_INT >= 35) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                    this::handleBack);
+            Log.i(TAG, "Predictive Back callback registered on API " + Build.VERSION.SDK_INT);
+        } else {
+            Log.i(TAG, "Legacy Back dispatch path on API " + Build.VERSION.SDK_INT);
         }
 
         WebSettings s = webView.getSettings();

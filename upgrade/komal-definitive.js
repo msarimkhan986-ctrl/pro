@@ -370,7 +370,7 @@
     var lx = Number(axes[2] || 0);
     var ly = Number(axes[3] || 0);
     var ldz = 0.16;
-    if (g.p && (Math.abs(lx) > ldz || Math.abs(ly) > ldz)) {
+    if (g.p && !g.p.hide && (Math.abs(lx) > ldz || Math.abs(ly) > ldz)) {
       var sx = Math.abs(lx) > ldz ? (lx - Math.sign(lx) * ldz) / (1 - ldz) : 0;
       var sy = Math.abs(ly) > ldz ? (ly - Math.sign(ly) * ldz) / (1 - ldz) : 0;
       var safeDt = Math.max(0, Math.min(dt, 0.05));

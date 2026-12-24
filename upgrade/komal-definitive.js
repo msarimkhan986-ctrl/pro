@@ -1,8 +1,9 @@
-/* KOMAL HORROR 5.6 — Definitive Edition 2.0.1 offline layer (2026)
+/* KOMAL HORROR 5.6 — Definitive Edition 2.1.0 offline layer (2026)
  * Standalone, dependency-free, rollback-safe add-on for the existing game:
  *   - Standard gamepad support with on-screen status and sensitivity control
  *   - Field Journal overlay with live run summary and full control reference
  *   - Offline save-vault with integrity checksum, automatic snapshots and restore
+ *   - Portable checksum-validated save backup export/import
  *   - Optional live FPS readout
  * It only adds UI/input helpers around window.__G; it never rewrites original game code.
  */
@@ -10,7 +11,7 @@
   'use strict';
   if (window.__KHD && window.__KHD.version) return;
 
-  var VERSION = '2.0.1';
+  var VERSION = '2.1.0';
   var PREF_KEY = 'komal-definitive-prefs-v1';
   var VAULT_KEY = 'komal-definitive-vault-v1';
   var VAULT_LIMIT = 3;
@@ -27,6 +28,7 @@
     fpsAcc: 0,
     lastPadText: '',
     lastPadPoll: 0,
+    exportText: '',
     pad: {
       connected: false,
       name: '',
@@ -161,6 +163,95 @@
     }
     renderVault();
     return { ok: true, at: top.at, keys: Object.keys(top.entries).length };
+  }
+
+  function exportableEntries() {
+    var entries = readSaveEntries();
+    if (entries) return entries;
+    if (!S.vault) S.vault = loadVault();
+    for (var i = 0; i < S.vault.length; i++) {
+      if (validEntry(S.vault[i])) return S.vault[i].entries;
+    }
+    return null;
+  }
+
+  function buildBackup() {
+    var entries = exportableEntries();
+    if (!entries) return null;
+    return {
+      format: 'komal-save-vault',
+      version: 1,
+      exportedAt: Date.now(),
+      keys: Object.keys(entries).length,
+      sum: fnv(JSON.stringify(entries)),
+      entries: entries
+    };
+  }
+
+  function exportBackup() {
+    var backup = buildBackup();
+    if (!backup) {
+      S.exportText = '';
+      return '';
+    }
+    S.exportText = JSON.stringify(backup);
+    if (S.refs.backupText) S.refs.backupText.value = S.exportText;
+    return S.exportText;
+  }
+
+  function parseBackup(raw) {
+    if (typeof raw !== 'string') return { ok: false, reason: 'missing' };
+    var text = raw.trim();
+    if (!text) return { ok: false, reason: 'missing' };
+    if (text.length > 1200000) return { ok: false, reason: 'size' };
+    var obj;
+    try { obj = JSON.parse(text); } catch (_) { return { ok: false, reason: 'json' }; }
+    if (!isPlainObject(obj) || obj.format !== 'komal-save-vault' || obj.version !== 1) {
+      return { ok: false, reason: 'format' };
+    }
+    if (!validSaveEntries(obj.entries)) return { ok: false, reason: 'entries' };
+    var payload = JSON.stringify(obj.entries);
+    if (typeof obj.sum !== 'string' || fnv(payload) !== obj.sum) {
+      return { ok: false, reason: 'checksum' };
+    }
+    return { ok: true, entries: obj.entries, sum: obj.sum, keys: Object.keys(obj.entries).length };
+  }
+
+  function importBackup(raw) {
+    var parsed = parseBackup(raw);
+    if (!parsed.ok) return parsed;
+    var previous = readSaveEntries();
+    if (previous) snapshotNow(true);
+    try {
+      var remove = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf(SAVE_PREFIX) === 0) remove.push(k);
+      }
+      for (var r = 0; r < remove.length; r++) localStorage.removeItem(remove[r]);
+      var ks = Object.keys(parsed.entries);
+      for (var n = 0; n < ks.length; n++) localStorage.setItem(ks[n], parsed.entries[ks[n]]);
+    } catch (_) {
+      try {
+        var bad = [];
+        for (var j = 0; j < localStorage.length; j++) {
+          var bk = localStorage.key(j);
+          if (bk && bk.indexOf(SAVE_PREFIX) === 0) bad.push(bk);
+        }
+        for (var b = 0; b < bad.length; b++) localStorage.removeItem(bad[b]);
+        if (previous) {
+          var pks = Object.keys(previous);
+          for (var p = 0; p < pks.length; p++) localStorage.setItem(pks[p], previous[pks[p]]);
+        }
+      } catch (_) {}
+      return { ok: false, reason: 'storage' };
+    }
+    S.exportText = '';
+    snapshotNow(true);
+    var cont = document.getElementById('bCont');
+    if (cont && cont.disabled) cont.disabled = false;
+    renderVault();
+    return { ok: true, keys: parsed.keys, sum: parsed.sum };
   }
 
   function keyName(code) {
@@ -544,6 +635,8 @@
 #khdOverlay .khd-btn:disabled{opacity:.45;cursor:not-allowed}
 #khdOverlay .khd-btn:active{transform:scale(.98)}
 #khdOverlay .khd-msg{min-height:18px;margin:8px 0 0;color:#ffc27c;font-size:12px}
+#khdOverlay .khd-backup{display:block;width:100%;min-height:74px;margin-top:9px;padding:8px 10px;box-sizing:border-box;border:1px solid #75543b;border-radius:8px;background:#120907;color:#f2ddbf;font:11px/1.4 ui-monospace,monospace;resize:vertical;overflow-wrap:anywhere}
+#khdOverlay .khd-backup:focus{outline:2px solid #d68b45;outline-offset:1px}
 #khdOverlay .khd-foot{display:flex;justify-content:flex-end;margin-top:12px}
 #khdFpsChip{position:fixed;left:10px;top:10px;z-index:10010;display:none;padding:4px 8px;border-radius:7px;background:rgba(0,0,0,.55);border:1px solid rgba(255,180,110,.35);color:#ffd9a8;font:700 11px/1.2 ui-monospace,monospace}
 @media (max-width:520px){#khdOverlay{padding:8px}#khdOverlay .khd-panel{padding:14px 12px}#khdOverlay .khd-keys{grid-template-columns:76px 1fr}}
@@ -561,7 +654,7 @@
     overlay.innerHTML = `
 <div class="khd-panel">
   <h2>KOMAL HORROR 5.6 — Field Journal</h2>
-  <p class="khd-sub">Definitive Edition 2.0 · offline controls, controller support, save vault &amp; live run summary</p>
+  <p class="khd-sub">Definitive Edition 2.1 · offline controls, controller support, save vault, portable backup &amp; live run summary</p>
   <div class="khd-sec">
     <h3>Live Run</h3>
     <div id="khdSummary" class="khd-grid"></div>
@@ -591,7 +684,10 @@
     <div class="khd-tools">
       <button type="button" class="khd-btn" id="khdVaultNow">Snapshot Save</button>
       <button type="button" class="khd-btn" id="khdVaultRestore" disabled>Restore Latest Vault</button>
+      <button type="button" class="khd-btn" id="khdVaultExport">Export Backup</button>
+      <button type="button" class="khd-btn" id="khdVaultImport">Import Backup</button>
     </div>
+    <textarea id="khdBackupText" class="khd-backup" spellcheck="false" autocomplete="off" aria-label="Portable save backup code" placeholder="Export creates a backup code here. Paste a backup code here and press Import Backup to restore it offline."></textarea>
     <p id="khdMsg" class="khd-msg" role="status" aria-live="polite"></p>
   </div>
   <div class="khd-foot"><button type="button" class="khd-btn" id="khdClose">Close Journal</button></div>
@@ -611,6 +707,30 @@
     refs.vaultRestore.onclick = function () {
       var res = restoreLatestVault();
       setMessage(res.ok ? 'Backup restored. Use Continue to load that save.' : 'No valid vault snapshot is available.');
+      renderVault();
+    };
+    refs.vaultExport.onclick = function () {
+      var text = exportBackup();
+      if (!text) {
+        setMessage('No valid save to export yet — start and save a game first.');
+        return;
+      }
+      try {
+        refs.backupText.focus();
+        refs.backupText.select();
+      } catch (_) {}
+      setMessage('Backup code ready (' + text.length + ' chars, checksum protected). Copy and store it safely.');
+      renderVault();
+    };
+    refs.vaultImport.onclick = function () {
+      var raw = refs.backupText ? refs.backupText.value : '';
+      var res = importBackup(raw);
+      if (res.ok) {
+        refs.backupText.value = '';
+        setMessage('Backup imported (' + res.keys + ' save key(s), checksum OK). Use Continue to load it.');
+      } else {
+        setMessage('Import rejected (' + res.reason + '). Existing saves were not changed.');
+      }
       renderVault();
     };
     refs.prefPad.onchange = function () { setPref('gamepad', !!refs.prefPad.checked); };

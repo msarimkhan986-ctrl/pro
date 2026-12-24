@@ -664,6 +664,12 @@ async function main() {
     await sleep(1000);
   }
   adb(['shell', 'svc', 'power', 'stayon', 'true'], { allowFail: true });
+  // The app uses a fullscreen theme, so Android 13-14 may show a one-time
+  // system ImmersiveModeConfirmation prompt that owns focus and consumes
+  // hardware Back before the game window sees it. Pre-confirm it for QA.
+  adb(['shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed'], { allowFail: true });
+  const immersiveSetting = adb(['shell', 'settings', 'get', 'secure', 'immersive_mode_confirmations'], { allowFail: true }).trim();
+  console.log('immersive_mode_confirmations=' + immersiveSetting);
   adb(['shell', 'input', 'keyevent', 'KEYCODE_WAKEUP'], { allowFail: true });
   adb(['shell', 'wm', 'dismiss-keyguard'], { allowFail: true });
   adb(['shell', 'am', 'start', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.HOME'], { allowFail: true });

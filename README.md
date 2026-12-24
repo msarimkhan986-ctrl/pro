@@ -11,14 +11,14 @@ offline Save Vault, settings persistence and FPS HUD). The Android app declares
 
 ## Download the verified Android APK
 
-[**Komal-Horror-5.6-debug.apk**](https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/Komal-Horror-5.6-debug.apk) — 3,558,226 bytes
+[**Komal-Horror-5.6-debug.apk**](https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/Komal-Horror-5.6-debug.apk) — 3,560,298 bytes
 
-- APK SHA-256: `c7ae8006d912f1d3ca73ad97b25afd994a474475b3fc126a643a0620ee7a5eff`
-- Embedded `assets/Komal-5.6.html` SHA-256: `646b25d5445803777a737e8c66264270ca95d4de37a81358c1e33aef7d26fb5b`
-- Verified CI run: [51637419356](https://github.com/msarimkhan986-ctrl/pro/actions/runs/51637419356) (commit `b1c3fc8`) — `build-apk` PASS and `emulator-audit` PASS (**21/21 PASS, 0 FAIL, 0 NOT TESTED**).
-- Browser audit: **23/23 PASS** (`node tools/audit-browser.cjs` on the final HTML `646b25d5…fb5b`).
+- APK SHA-256: `492376de83d04320070309d234379412fd9b6ef360931279d55033e1e3dd8a1f`
+- Embedded `assets/Komal-5.6.html` SHA-256: `78ef65de1326569629780acd4380f4401a19d0062fc6ed5a989f0ca4a07a6a5b`
+- Verified CI run: [51646907699](https://github.com/msarimkhan986-ctrl/pro/actions/runs/51646907699) (commit `624492b`) — `build-apk` PASS and `emulator-audit` PASS (**21/21 PASS, 0 FAIL, 0 NOT TESTED**).
+- Browser audit: **23/23 PASS** (`node tools/audit-browser.cjs` on the final HTML `78ef65de…a6a5b`).
 - Release page: [komal-horror-5.6-apk](https://github.com/msarimkhan986-ctrl/pro/releases/tag/komal-horror-5.6-apk)
-- Emulator audit: [ANDROID_EMULATOR_AUDIT.txt](https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/ANDROID_EMULATOR_AUDIT.txt) — 9,281 bytes, SHA-256 `73e0e104392befd5a0a19bd8aaa07b8d8a535a66b7f928c81ed3ce2b86464e78` (`ANDROID AUDIT RESULT: ALL PASSED`, includes T12 Definitive layer)
+- Emulator audit: [ANDROID_EMULATOR_AUDIT.txt](https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/ANDROID_EMULATOR_AUDIT.txt) — 10,058 bytes, SHA-256 `51af8f08b62f3d076d628fa072d54544744d009843a6f5e3306d6ca0f4a1ddc1` (`ANDROID AUDIT RESULT: ALL PASSED`, includes T12 Definitive layer and T12b background/resume lifecycle)
 
 Install by downloading the APK on an Android 7.0+ phone, allowing the browser or
 file manager to install unknown apps, tapping the file and installing. Or use:
@@ -53,6 +53,6 @@ unzip -p Komal-Horror-5.6-debug.apk assets/Komal-5.6.html | sha256sum
 
 - Android runtime was verified on an **Android API 34 x86_64 emulator only**; a physical Android phone has **NOT** been tested.
 - The APK is **debug-signed** for sideload installation; Play Store release signing requires the author's private keystore.
-- Automated tests cover Game ID, New Game, core 3D gameplay/rendering, WASD, touch camera drag, hardware Back pause/resume, audio/voice probes, save/load/Continue, offline operation, error checks, Atmosphere+ layer and Definitive 2.0 gamepad/journal/save-vault (23/23 browser; 21/21 Android emulator, including T12).
+- Automated tests cover Game ID, New Game, core 3D gameplay/rendering, WASD, touch camera drag, hardware Back pause/resume, background/foreground save-pause lifecycle, audio/voice probes, save/load/Continue, offline operation, error checks, Atmosphere+ layer and Definitive 2.0 gamepad/journal/save-vault (23/23 browser; 21/21 Android emulator, including T12).
 - An exhaustive human playthrough of all five missions, every puzzle/ending, all enemy AI states, all touch buttons individually, multiple Android screen sizes, long-run stability and real-device performance is **NOT TESTED**. No sustained FPS/battery benchmark was run; overall rating is provisional and not 9.5/10.
 - Full details, honest provisional ratings and remaining limitations are in [PHASE18_FINAL_REPORT.md](PHASE18_FINAL_REPORT.md).

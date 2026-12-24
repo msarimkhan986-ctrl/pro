@@ -502,6 +502,7 @@ jobs:
           timeout 10s "$ADB" shell settings put global window_animation_scale 0 >/dev/null 2>&1 || true
           timeout 10s "$ADB" shell settings put global transition_animation_scale 0 >/dev/null 2>&1 || true
           timeout 10s "$ADB" shell settings put global animator_duration_scale 0 >/dev/null 2>&1 || true
+          timeout 10s "$ADB" shell settings put secure immersive_mode_confirmations confirmed >/dev/null 2>&1 || true
           timeout 10s "$ADB" shell wm dismiss-keyguard >/dev/null 2>&1 || true
           timeout 10s "$ADB" shell input keyevent 3 >/dev/null 2>&1 || true
           log "Device ready: Android $( timeout 10s "$ADB" shell getprop ro.build.version.release 2>/dev/null | tr -d '\r' )"

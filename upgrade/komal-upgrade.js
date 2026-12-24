@@ -196,6 +196,10 @@
       document.body.classList.toggle('khx-no-visuals', !prefs.visuals);
       document.body.classList.toggle('khx-no-hud', !prefs.hud);
       hud.classList.toggle('on', !!prefs.hud);
+      if (!prefs.audio) {
+        const c = audioCtx(S.g);
+        if (S.audio && c) { try { S.audio.bus.gain.setTargetAtTime(0, c.currentTime, 0.12); } catch (_) {} }
+      }
       savePrefs();
     }
     optVis.onchange = () => { prefs.visuals = optVis.checked; sync(); };
@@ -214,9 +218,25 @@
     hookBack();
   }
 
+  function syncPrefUI() {
+    const vis = document.getElementById('khxOptVis');
+    const aud = document.getElementById('khxOptAud');
+    const hudOpt = document.getElementById('khxOptHud');
+    const intOpt = document.getElementById('khxOptInt');
+    if (vis) vis.checked = !!prefs.visuals;
+    if (aud) aud.checked = !!prefs.audio;
+    if (hudOpt) hudOpt.checked = !!prefs.hud;
+    if (intOpt) intOpt.value = prefs.intensity;
+    document.body.classList.toggle('khx-no-visuals', !prefs.visuals);
+    document.body.classList.toggle('khx-no-hud', !prefs.hud);
+    savePrefs();
+  }
+
   function openPanel() {
     const p = document.getElementById('khxPanel');
     if (!p) return;
+    if (S.panelOpen) return;
+    clearInputSafety();
     S.panelOpen = true;
     p.classList.add('on');
     const b = document.getElementById('khxOptVis'); if (b) { try { b.focus({ preventScroll: true }); } catch (_) {} }
@@ -224,8 +244,10 @@
   function closePanel() {
     const p = document.getElementById('khxPanel');
     if (!p) return;
+    if (!S.panelOpen) return;
     S.panelOpen = false;
     p.classList.remove('on');
+    clearInputSafety();
     try { if (document.activeElement) document.activeElement.blur(); } catch (_) {}
   }
   function hookBack() {
@@ -580,7 +602,13 @@
     window.__KHX = {
       version: VERSION,
       prefs: () => Object.assign({}, prefs),
-      setPref: (k, v) => { if (k in prefs) { prefs[k] = v; savePrefs(); } },
+      setPref: (k, v) => {
+        if (!(k in prefs)) return false;
+        if (k === 'intensity' && !['calm', 'balanced', 'intense'].includes(v)) return false;
+        prefs[k] = k === 'intensity' ? v : !!v;
+        syncPrefUI();
+        return true;
+      },
       openPanel, closePanel,
       status: () => ({
         version: VERSION, attached: !!(S.g && S.g.__khxAttached), mode: S.g && S.g.mode,
@@ -588,10 +616,15 @@
         aiCorrections: S.aiCorrections, transitions: S.transitions.length,
         heading: +S.headings.toFixed(1), audio: !!S.audio,
         audioState: audioCtx(S.g) ? audioCtx(S.g).state : 'none',
-        audioError: S.audioError, errors: S.errors, frames: S.frames,
+        audioError: S.audioError, errors: S.errors, frames: S.frames, panelOpen: S.panelOpen,
+        audioLevel: S.audio && S.audio.bus ? +S.audio.bus.gain.value.toFixed(4) : 0,
+        hudVisible: !!(document.getElementById('khxHud') && document.getElementById('khxHud').classList.contains('on')),
+        visClass: document.body.classList.contains('khx-no-visuals'),
+        hudClass: document.body.classList.contains('khx-no-hud'),
         prefs: Object.assign({}, prefs),
         fog: S.g && S.g.scene && S.g.scene.fog ? +S.g.scene.fog.density.toFixed(5) : null
       }),
+      refreshUI: () => syncPrefUI(),
       hideDemo: () => { clearInputSafety(); },
       resetPrefs: () => { prefs = Object.assign({}, DEFAULTS); savePrefs(); }
     };

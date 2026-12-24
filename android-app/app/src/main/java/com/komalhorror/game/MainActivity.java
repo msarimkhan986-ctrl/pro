@@ -253,22 +253,21 @@ public class MainActivity extends Activity {
         // (where no gameplay overlay or pause menu is open).
         String script =
                 "(function(){" +
+                "function key(c){" +
+                "if(typeof window.__komalKey==='function'){" +
+                "window.__komalKey({code:c,key:c,repeat:false,ctrlKey:false,metaKey:false,altKey:false,shiftKey:false,preventDefault:function(){},stopPropagation:function(){}});" +
+                "}else{" +
+                "window.dispatchEvent(new KeyboardEvent('keydown',{code:c,key:c,bubbles:true,cancelable:true}));" +
+                "}" +
+                "}" +
                 "var g=window.__G||{},m=g.mode||'',i;" +
                 "var overlays=['pause','set','inv','map','note','pad','cctv','mis','cred','prog'];" +
                 "for(i=0;i<overlays.length;i++){" +
                 "var e=document.getElementById(overlays[i]);" +
-                "if(e&&e.classList.contains('on')){" +
-                "window.dispatchEvent(new KeyboardEvent('keydown',{code:'Escape',key:'Escape',bubbles:true,cancelable:true}));" +
-                "return 'handled';}}" +
-                "if(m==='play'||m==='cine'){" +
-                "window.dispatchEvent(new KeyboardEvent('keydown',{code:'Escape',key:'Escape',bubbles:true,cancelable:true}));" +
-                "return 'handled';}" +
-                "if(m==='intro'){" +
-                "window.dispatchEvent(new KeyboardEvent('keydown',{code:'Enter',key:'Enter',bubbles:true,cancelable:true}));" +
-                "return 'handled';}" +
-                "if(['login','menu','dead','end'].indexOf(m)<0&&m!==''){" +
-                "window.dispatchEvent(new KeyboardEvent('keydown',{code:'Escape',key:'Escape',bubbles:true,cancelable:true}));" +
-                "return 'handled';}" +
+                "if(e&&e.classList.contains('on')){key('Escape');return 'handled';}}" +
+                "if(m==='play'||m==='pause'||m==='cine'||m==='note'||m==='cctv'||m==='pad'||m==='inv'||m==='map'){key('Escape');return 'handled';}" +
+                "if(m==='intro'){key('Enter');return 'handled';}" +
+                "if(['login','menu','dead','end'].indexOf(m)<0&&m!==''){key('Escape');return 'handled';}" +
                 "return 'exit';})()";
         webView.evaluateJavascript(script, value -> {
             Log.i(TAG, "Hardware Back JS result=" + value);

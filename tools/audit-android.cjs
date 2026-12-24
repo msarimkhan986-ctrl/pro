@@ -1273,6 +1273,17 @@ async function main() {
     rec(8, 'Save/load round trip', 'FAIL', 'error: ' + String(e).slice(0, 1500));
   }
 
+  // ---------- T12: Definitive Edition 2.0 layer (journal, vault, settings) ----------
+  try {
+    const d0 = await cdp.evaluate("(() => window.__KHD ? { version: window.__KHD.version, status: window.__KHD.status() } : null)()", true, 30000);
+    const dOpen = await cdp.evaluate("(() => { if (!window.__KHD) return null; window.__KHD.openOverlay(); const ov = document.getElementById('khdOverlay'); return { open: window.__KHD.status().open, text: ov ? (ov.innerText || '') : '' }; })()", true, 30000);
+    const dClose = await cdp.evaluate("(() => { if (!window.__KHD) return null; window.__KHD.closeOverlay(); return window.__KHD.status(); })()", true, 30000);
+    const dOk = !!(d0 && d0.version === '2.0.0' && d0.status && d0.status.vault && d0.status.vault.count > 0 && d0.status.vault.valid && dOpen && dOpen.open && /Field Journal/i.test(dOpen.text) && dClose && dClose.open === false);
+    rec(12, 'Definitive layer bundled: Journal opens, live stats render and offline save vault is valid', dOk ? 'PASS' : 'FAIL', JSON.stringify({ version: d0 && d0.version, vault: d0 && d0.status && d0.status.vault, opened: dOpen && dOpen.open, journalText: dOpen ? dOpen.text.slice(0, 180) : '', closed: dClose && !dClose.open, prefs: d0 && d0.status && d0.status.prefs }));
+  } catch (e) {
+    rec(12, 'Definitive layer bundled: Journal opens, live stats render and offline save vault is valid', 'FAIL', 'error: ' + String(e).slice(0, 300));
+  }
+
   // ---------- T9 + T10: network, errors, process health, logcat ----------
   console.log('stage=11 T9/T10 network/errors/logcat at ' + new Date().toISOString());
   ensureAdb(30000);
@@ -1295,7 +1306,7 @@ async function main() {
   rec(10, 'No fatal/crash entries in logcat', logcatOk ? (fatal.length === 0 ? 'PASS' : 'FAIL') : 'NOT TESTED', logcatOk ? `fatalLines=${fatal.length} ${JSON.stringify(fatal.slice(0, 4).map((l) => l.slice(0, 160)))}` : logcat);
 
   try { adb(['forward', '--remove', 'tcp:9222'], { allowFail: true }); } catch (e) {}
-  console.log('stage=12 audit complete at ' + new Date().toISOString());
+  console.log('stage=13 audit complete at ' + new Date().toISOString());
   console.log('\nAUDIT_JSON=' + JSON.stringify({ results, modesSeen }));
   const failedCount = results.filter((r) => r.status === 'FAIL').length;
   console.log(failedCount ? `\nANDROID AUDIT RESULT: FAIL (${failedCount} failing checks)` : '\nANDROID AUDIT RESULT: ALL PASSED');

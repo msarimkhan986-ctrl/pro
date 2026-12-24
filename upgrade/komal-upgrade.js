@@ -210,8 +210,13 @@
     panel.querySelector('#khxClose').onclick = () => closePanel();
     panel.addEventListener('pointerdown', (e) => { if (e.target === panel) closePanel(); });
     window.addEventListener('keydown', (e) => {
-      if (S.panelOpen && (e.key === 'Escape' || e.key === 'Backspace') && !e.target.matches('input,select,textarea')) {
-        e.preventDefault(); e.stopImmediatePropagation(); closePanel();
+      if (!S.panelOpen) return;
+      if (e.key === 'Escape' || e.key === 'Backspace') {
+        e.preventDefault(); e.stopImmediatePropagation(); closePanel(); return;
+      }
+      // Keep gameplay hotkeys from reaching the game while the overlay dialog is open.
+      if (!/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(e.target && e.target.tagName ? e.target.tagName : '')) {
+        e.stopImmediatePropagation();
       }
     }, true);
     sync();
@@ -448,7 +453,7 @@
     const w = compass.clientWidth || 320;
     if (tape) tape.style.transform = `translate3d(${Math.round(w / 2 - (heading * 2 + 800))}px,0,0)`;
     const mode = g.mode || 'menu';
-    const show = prefs.hud && mode === 'play' && !(g.p && g.p.hide) && !(document.getElementById('hud').classList.contains('cam'));
+    const show = prefs.hud && mode === 'play' && !(g.p && g.p.hide);
     hud.classList.toggle('on', show);
     if (!show) return;
     let cls = '', txt = 'Quiet';

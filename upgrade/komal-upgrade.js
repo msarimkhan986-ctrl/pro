@@ -248,6 +248,9 @@
     try {
       if (g.keys && typeof g.keys.clear === 'function') g.keys.clear();
       else if (Array.isArray(g.keys)) g.keys.length = 0;
+      else if (g.keys && typeof g.keys === 'object') {
+        for (const k in g.keys) g.keys[k] = 0;
+      }
       if (g.p && typeof g.p === 'object') {
         if ('run' in g.p) g.p.run = false;
         if ('sprint' in g.p) g.p.sprint = false;
@@ -434,11 +437,22 @@
     if (senseTxt.textContent !== txt) senseTxt.textContent = txt;
   }
 
+  function audioCtx(g) {
+    const A = g && g.A;
+    if (!A) return null;
+    try {
+      if (typeof A.context === 'function') return A.context();
+      if (A.context && typeof A.context.createGain === 'function') return A.context;
+      if (A.ctx && typeof A.ctx.createGain === 'function') return A.ctx;
+    } catch (_) {}
+    return null;
+  }
+
   function ensureAudio(g) {
     if (S.audio || !prefs.audio) return;
     const A = g.A;
-    const ctx = A && A.context;
-    if (!ctx) return;
+    const ctx = audioCtx(g);
+    if (!ctx || typeof ctx.createGain !== 'function') return;
     try {
       let out = null;
       if (typeof A.output === 'function') out = A.output();
@@ -476,6 +490,7 @@
       const hs = ctx.createOscillator(); hs.type = 'sine'; hs.frequency.value = 52;
       const hg = ctx.createGain(); hg.gain.value = 0; hs.connect(hg); hg.connect(bus); hs.start();
       S.audio = { bus, filter, oscs, ns, ng, hs, hg, nextBeat: ctx.currentTime + 0.5 };
+      S.audioError = '';
     } catch (e) {
       S.audioError = 'audio:' + (e && e.message);
       S.audio = null;
@@ -483,12 +498,12 @@
   }
 
   function applyAudio(g) {
-    if (!prefs.audio || S.quietLast) { if (S.audio && g.A && g.A.context) { try { S.audio.bus.gain.setTargetAtTime(0, g.A.context.currentTime, 0.2); } catch (_) {} } }
+    if (!prefs.audio || S.quietLast) { const c = audioCtx(g); if (S.audio && c) { try { S.audio.bus.gain.setTargetAtTime(0, c.currentTime, 0.2); } catch (_) {} } }
     S.quietLast = quietMode();
-    if (!g.A || !g.A.context) return;
+    const ctx = audioCtx(g);
+    if (!ctx) return;
     if (!S.audio) ensureAudio(g);
     if (!S.audio) return;
-    const ctx = g.A.context;
     let vol = 1;
     const av = g.A.vol || {};
     if (typeof av.master === 'number') vol = av.master;
@@ -550,12 +565,11 @@
       if (document.hidden) { S.hiddenAt = performance.now(); safety(); }
       else {
         S.hiddenAt = 0;
-        if (window.__G && window.__G.A && window.__G.A.context && window.__G.A.context.state === 'suspended') {
-          try { window.__G.A.context.resume(); } catch (_) {}
-        }
+        const c = audioCtx(window.__G);
+        if (c && c.state === 'suspended') { try { c.resume(); } catch (_) {} }
       }
     });
-    const gesture = () => { setTimeout(() => { try { if (S.g && S.g.A && S.g.A.context && S.g.A.context.state === 'suspended') S.g.A.context.resume(); ensureAudio(S.g); } catch (_) {} }, 90); };
+    const gesture = () => { setTimeout(() => { try { const c = audioCtx(S.g); if (c && c.state === 'suspended') c.resume(); ensureAudio(S.g); } catch (_) {} }, 90); };
     window.addEventListener('pointerdown', gesture, { passive: true });
     window.addEventListener('keydown', gesture, { passive: true });
     let tries = 0;
@@ -573,7 +587,7 @@
         fear: +S.fear.toFixed(3), awareness: +S.vis.toFixed(3), aiState: S.aiState,
         aiCorrections: S.aiCorrections, transitions: S.transitions.length,
         heading: +S.headings.toFixed(1), audio: !!S.audio,
-        audioState: S.g && S.g.A && S.g.A.context ? S.g.A.context.state : 'none',
+        audioState: audioCtx(S.g) ? audioCtx(S.g).state : 'none',
         audioError: S.audioError, errors: S.errors, frames: S.frames,
         prefs: Object.assign({}, prefs),
         fog: S.g && S.g.scene && S.g.scene.fog ? +S.g.scene.fog.density.toFixed(5) : null

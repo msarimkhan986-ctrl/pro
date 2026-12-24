@@ -643,18 +643,26 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       await page.waitForTimeout(250);
       const exp0 = await page.evaluate(() => {
         const raw = window.__KHD.exportBackup();
-        let meta = null, exportedSave = null;
+        let meta = null, exportedSave = null, entriesJson = null;
         try {
           const o = JSON.parse(raw);
           meta = { len: raw.length, format: o.format, version: o.version, keys: o.keys, sum: o.sum, entryKeys: Object.keys(o.entries || {}) };
           exportedSave = (o.entries || {})['aakhri-saans-save-1'] || null;
+          entriesJson = JSON.stringify(o.entries || {});
         } catch (e) { meta = { err: String(e) }; }
-        return { raw, meta, exportedSave };
+        return { raw, meta, exportedSave, entriesJson };
       });
       await page.locator('#khdVaultExport').click();
       await page.waitForTimeout(150);
       const exportUi = await page.locator('#khdBackupText').inputValue();
       const exportMsg = await page.locator('#khdMsg').textContent();
+      const exportUiParsed = await page.evaluate((raw) => {
+        try {
+          const o = JSON.parse(raw);
+          const parsed = window.__KHD.parseBackup(raw);
+          return { entriesJson: JSON.stringify(o.entries || {}), sum: o.sum, keys: o.keys, parsedOk: !!(parsed && parsed.ok) };
+        } catch (e) { return { err: String(e) }; }
+      }, exportUi);
       const badRaw = await page.evaluate((raw) => {
         try { const o = JSON.parse(raw); o.sum = o.sum === '00000000' ? '11111111' : '00000000'; return JSON.stringify(o); } catch (_) { return ''; }
       }, exp0.raw);
@@ -674,8 +682,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         vault: window.__KHD.status().vault,
         contDisabled: (document.getElementById('bCont') || {}).disabled
       }));
-      const backupOk = !!(exp0.meta && !exp0.meta.err && exp0.meta.format === 'komal-save-vault' && exp0.meta.version === 1 && exp0.meta.keys >= 1 && !!exp0.exportedSave && exportUi === exp0.raw && /checksum protected/i.test(exportMsg || '') && badRaw && /Import rejected \(checksum\)/i.test(rejectMsg || '') && afterReject === corrupted && /Backup imported/i.test(importMsg || '') && afterImport.raw === exp0.exportedSave && afterImport.vault.valid && afterImport.vault.count >= 1);
-      rec(12, 'Portable offline save backup exports with checksum, rejects tampered import safely and restores exact save', backupOk ? 'PASS' : 'FAIL', JSON.stringify({ meta: exp0.meta, exportUiLen: (exportUi || '').length, exportMsg, rejectMsg, afterReject, importMsg, afterImportRawMatches: afterImport.raw === exp0.exportedSave, afterImportVault: afterImport.vault, contDisabled: afterImport.contDisabled }));
+      const backupOk = !!(exp0.meta && !exp0.meta.err && exp0.meta.format === 'komal-save-vault' && exp0.meta.version === 1 && exp0.meta.keys >= 1 && !!exp0.exportedSave && exportUiParsed && !exportUiParsed.err && exportUiParsed.parsedOk && exportUiParsed.entriesJson === exp0.entriesJson && exportUiParsed.sum === exp0.meta.sum && /checksum protected/i.test(exportMsg || '') && badRaw && /Import rejected \(checksum\)/i.test(rejectMsg || '') && afterReject === corrupted && /Backup imported/i.test(importMsg || '') && afterImport.raw === exp0.exportedSave && afterImport.vault.valid && afterImport.vault.count >= 1);
+      rec(12, 'Portable offline save backup exports with checksum, rejects tampered import safely and restores exact save', backupOk ? 'PASS' : 'FAIL', JSON.stringify({ meta: exp0.meta, exportUiLen: (exportUi || '').length, exportUiParsed, exportMsg, rejectMsg, afterReject, importMsg, afterImportRawMatches: afterImport.raw === exp0.exportedSave, afterImportVault: afterImport.vault, contDisabled: afterImport.contDisabled }));
     } catch (e) {
       rec(12, 'Portable offline save backup export/import integrity', 'FAIL', 'error: ' + String(e).slice(0, 300));
     } finally {

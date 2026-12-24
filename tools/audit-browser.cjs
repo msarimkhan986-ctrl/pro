@@ -643,12 +643,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       await page.waitForTimeout(250);
       const exp0 = await page.evaluate(() => {
         const raw = window.__KHD.exportBackup();
-        let meta = null;
+        let meta = null, exportedSave = null;
         try {
           const o = JSON.parse(raw);
           meta = { len: raw.length, format: o.format, version: o.version, keys: o.keys, sum: o.sum, entryKeys: Object.keys(o.entries || {}) };
+          exportedSave = (o.entries || {})['aakhri-saans-save-1'] || null;
         } catch (e) { meta = { err: String(e) }; }
-        return { raw, meta };
+        return { raw, meta, exportedSave };
       });
       await page.locator('#khdVaultExport').click();
       await page.waitForTimeout(150);
@@ -673,8 +674,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         vault: window.__KHD.status().vault,
         contDisabled: (document.getElementById('bCont') || {}).disabled
       }));
-      const backupOk = !!(exp0.meta && !exp0.meta.err && exp0.meta.format === 'komal-save-vault' && exp0.meta.version === 1 && exp0.meta.keys >= 1 && exportUi === exp0.raw && /checksum protected/i.test(exportMsg || '') && badRaw && /Import rejected \(checksum\)/i.test(rejectMsg || '') && afterReject === corrupted && /Backup imported/i.test(importMsg || '') && afterImport.raw === saveBefore && afterImport.vault.valid && afterImport.vault.count >= 1);
-      rec(12, 'Portable offline save backup exports with checksum, rejects tampered import safely and restores exact save', backupOk ? 'PASS' : 'FAIL', JSON.stringify({ meta: exp0.meta, exportUiLen: (exportUi || '').length, exportMsg, rejectMsg, afterReject, importMsg, afterImportRawMatches: afterImport.raw === saveBefore, afterImportVault: afterImport.vault, contDisabled: afterImport.contDisabled }));
+      const backupOk = !!(exp0.meta && !exp0.meta.err && exp0.meta.format === 'komal-save-vault' && exp0.meta.version === 1 && exp0.meta.keys >= 1 && !!exp0.exportedSave && exportUi === exp0.raw && /checksum protected/i.test(exportMsg || '') && badRaw && /Import rejected \(checksum\)/i.test(rejectMsg || '') && afterReject === corrupted && /Backup imported/i.test(importMsg || '') && afterImport.raw === exp0.exportedSave && afterImport.vault.valid && afterImport.vault.count >= 1);
+      rec(12, 'Portable offline save backup exports with checksum, rejects tampered import safely and restores exact save', backupOk ? 'PASS' : 'FAIL', JSON.stringify({ meta: exp0.meta, exportUiLen: (exportUi || '').length, exportMsg, rejectMsg, afterReject, importMsg, afterImportRawMatches: afterImport.raw === exp0.exportedSave, afterImportVault: afterImport.vault, contDisabled: afterImport.contDisabled }));
     } catch (e) {
       rec(12, 'Portable offline save backup export/import integrity', 'FAIL', 'error: ' + String(e).slice(0, 300));
     } finally {

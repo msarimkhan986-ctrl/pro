@@ -71,17 +71,18 @@
     if (!isPlainObject(entries)) return false;
     var keys = Object.keys(entries);
     if (!keys.length) return false;
-    var parsedObject = false;
     for (var i = 0; i < keys.length; i++) {
       var k = keys[i];
       var v = entries[k];
       if (k.indexOf(SAVE_PREFIX) !== 0 || typeof v !== 'string') return false;
       try {
         var obj = JSON.parse(v);
-        if (obj && typeof obj === 'object') parsedObject = true;
-      } catch (_) {}
+        if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false;
+      } catch (_) {
+        return false;
+      }
     }
-    return parsedObject;
+    return keys.length > 0;
   }
 
   function validEntry(e) {
@@ -311,13 +312,8 @@
     if (mode !== 'play') {
       releasePad();
       if (edge(buttons, 1) || edge(buttons, 9)) {
-        if (mode === 'pause') {
-          var pRes = document.getElementById('pRes');
-          if (pRes && pRes.offsetParent !== null) pRes.click();
-          else tapKey('Escape');
-        } else if (mode && ['menu', 'login', 'load', 'intro', 'cine', 'dead', 'end'].indexOf(mode) < 0) {
-          tapKey('Escape');
-        }
+        if (mode === 'pause') tapKey('Escape');
+        else if (mode && ['menu', 'login', 'load', 'intro', 'cine', 'dead', 'end'].indexOf(mode) < 0) tapKey('Escape');
       } else if (edge(buttons, 0) && (mode === 'note' || mode === 'cctv' || mode === 'pad')) {
         tapKey('KeyE');
       }
@@ -740,11 +736,11 @@
     var khx = window.__KHX;
     var khxOpen = false;
     try { khxOpen = !!(khx && khx.status && khx.status().panelOpen); } catch (_) {}
-    if (prefs.fps && g && g.mode === 'play' && !document.hidden && !S.open && !khxOpen) {
+    if (prefs.fps && g && g.mode === 'play' && !S.open && !khxOpen) {
       S.frames++;
       S.fpsAcc += dt;
       if (S.fpsAcc >= 0.5) {
-        S.fps = Math.round(S.frames / S.fpsAcc);
+        S.fps = Math.max(1, Math.round(S.frames / S.fpsAcc));
         S.frames = 0;
         S.fpsAcc = 0;
       }

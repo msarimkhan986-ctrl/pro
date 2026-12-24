@@ -480,6 +480,68 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     rec(8, 'Save/load round trip', 'FAIL', 'error: ' + String(e).slice(0, 240));
   }
 
+  // ---------- T11: Atmosphere+ offline upgrade layer ----------
+  try {
+    const khx0 = await page.evaluate(() => (window.__KHX && window.__KHX.status) ? window.__KHX.status() : null);
+    const hud0 = await page.evaluate(() => {
+      const hud = document.getElementById('khxHud');
+      const tape = document.getElementById('khxTape');
+      return {
+        exists: !!hud, on: !!(hud && hud.classList.contains('on')),
+        compass: !!document.getElementById('khxCompass'),
+        sense: (document.getElementById('khxSenseTxt') || {}).textContent || '',
+        tapeKids: tape ? tape.children.length : 0
+      };
+    });
+    const g0 = await page.evaluate(() => ({ mode: window.__G && window.__G.mode, audioState: (window.__G && window.__G.A && typeof window.__G.A.context === 'function' && window.__G.A.context()) ? window.__G.A.context().state : 'none' }));
+    const okLayer = !!(khx0 && khx0.attached && khx0.errors === 0 && khx0.audio && khx0.audioState === 'running' && khx0.audioError === '' && !khx0.visClass && !khx0.hudClass);
+    rec(11, 'Atmosphere+ layer attached with adaptive audio running and no overlay errors', okLayer ? 'PASS' : 'FAIL', JSON.stringify({ attached: khx0 && khx0.attached, errors: khx0 && khx0.errors, audio: khx0 && khx0.audio, audioState: khx0 && khx0.audioState, audioError: khx0 && khx0.audioError, frames: khx0 && khx0.frames, gameAudioState: g0.audioState }));
+    const okHud = g0.mode === 'play' && hud0.exists && hud0.on && hud0.compass && hud0.tapeKids >= 60 && !!hud0.sense && khx0.heading >= 0 && khx0.heading < 360;
+    rec(11, 'Offline compass and danger-sense HUD render in play mode', okHud ? 'PASS' : 'FAIL', JSON.stringify({ mode: g0.mode, hud: hud0, heading: khx0 && khx0.heading, sense: khx0 && khx0.awareness }));
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    const pauseVisible = await page.locator('#pSave').isVisible().catch(() => false);
+    const pBtnVisible = await page.locator('#khxPBtn').isVisible().catch(() => false);
+    let panel = { pauseVisible, pBtnVisible, opened: false, toggled: false, persisted: false, closed: false };
+    if (pBtnVisible) {
+      await page.locator('#khxPBtn').click();
+      await page.waitForTimeout(150);
+      panel.opened = await page.evaluate(() => document.getElementById('khxPanel').classList.contains('on') && !!(window.__KHX.status().panelOpen));
+      const opt = page.locator('#khxOptVis');
+      await opt.click();
+      await page.waitForTimeout(100);
+      const off = await page.evaluate(() => ({
+        cls: document.body.classList.contains('khx-no-visuals'), pref: window.__KHX.status().prefs.visuals,
+        stored: JSON.parse(localStorage.getItem('komal-upgrade-prefs-v1') || '{}').visuals,
+        checked: document.getElementById('khxOptVis').checked
+      }));
+      await opt.click();
+      await page.waitForTimeout(100);
+      const on = await page.evaluate(() => ({
+        cls: document.body.classList.contains('khx-no-visuals'), pref: window.__KHX.status().prefs.visuals,
+        stored: JSON.parse(localStorage.getItem('komal-upgrade-prefs-v1') || '{}').visuals,
+        checked: document.getElementById('khxOptVis').checked
+      }));
+      panel.toggled = off.cls && off.pref === false && off.stored === false && off.checked === false && !on.cls && on.pref === true && on.stored === true && on.checked === true;
+      panel.persisted = off.stored === false && on.stored === true;
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(200);
+      panel.closed = await page.evaluate(() => !document.getElementById('khxPanel').classList.contains('on') && !window.__KHX.status().panelOpen);
+      // Pause menu must still be the active layer after closing Atmosphere+.
+      panel.pauseStillVisible = await page.locator('#pSave').isVisible().catch(() => false);
+      if (panel.pauseStillVisible) {
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(350);
+      }
+      panel.resumed = await page.evaluate(() => window.__G && window.__G.mode === 'play');
+    }
+    rec(11, 'Atmosphere+ panel opens from pause, toggles visuals live, persists prefs and closes with Escape', (panel.opened && panel.toggled && panel.persisted && panel.closed && panel.pauseStillVisible && panel.resumed) ? 'PASS' : 'FAIL', JSON.stringify(panel));
+    const khx1 = await page.evaluate(() => window.__KHX.status());
+    rec(11, 'Atmosphere+ leaves zero overlay errors after UI round-trip', (khx1.errors === 0 && !khx1.panelOpen) ? 'PASS' : 'FAIL', JSON.stringify({ errors: khx1.errors, panelOpen: khx1.panelOpen, prefs: khx1.prefs }));
+  } catch (e) {
+    rec(11, 'Atmosphere+ layer verification', 'FAIL', 'error: ' + String(e).slice(0, 300));
+  }
+
   // ---------- T9 + T10: network, errors, assets ----------
   const nonLocal = requests.filter((u) => !u.startsWith('file://') && !u.startsWith('data:') && !u.startsWith('blob:'));
   const localOnly = requests.filter((u) => u.startsWith('file://'));

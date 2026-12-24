@@ -270,15 +270,27 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       wkWaited += 500;
     }
     console.log('wake-up wait:', wkWaited, 'ms wall, wk left', wkLeft);
-    const pos0 = await page.evaluate(() => { const p = window.__G && window.__G.p && window.__G.p.pos; return p ? [p.x, p.z] : null; });
+    const readPos = () => page.evaluate(() => { const p = window.__G && window.__G.p && window.__G.p.pos; return p ? [p.x, p.z] : null; });
+    const pos0 = await readPos();
     await page.keyboard.down('KeyW');
-    await page.waitForTimeout(1800);
+    // Software WebGL can render well below real-time; keep W held until at
+    // least one simulated frame produces movement (bounded wait).
+    let pos1 = pos0, dist = 0, moveWait = 0;
+    for (let i = 0; i < 20; i++) {
+      await page.waitForTimeout(300);
+      moveWait += 300;
+      pos1 = await readPos();
+      dist = pos0 && pos1 ? Math.hypot(pos1[0] - pos0[0], pos1[1] - pos0[1]) : 0;
+      if (dist > 0.05) break;
+    }
+    const inputState = await page.evaluate(() => {
+      const g = window.__G || {};
+      return { mode: g.mode, wk: g.wk, keyW: !!(g.keys && g.keys.KeyW), hide: !!(g.p && g.p.hide), focused: document.hasFocus() };
+    });
     await page.keyboard.up('KeyW');
     await page.waitForTimeout(200);
-    const pos1 = await page.evaluate(() => { const p = window.__G && window.__G.p && window.__G.p.pos; return p ? [p.x, p.z] : null; });
-    const dist = pos0 && pos1 ? Math.hypot(pos1[0] - pos0[0], pos1[1] - pos0[1]) : 0;
     const moved = dist > 0.05;
-    rec(6, 'Player responds to WASD movement in 3D scene', moved ? 'PASS' : 'FAIL', `moved ${dist.toFixed(3)} units in 1.8s after wake-up wait ${wkWaited}ms (wk=${wkLeft})`);
+    rec(6, 'Player responds to WASD movement in 3D scene', moved ? 'PASS' : 'FAIL', `moved ${dist.toFixed(3)} units in ${moveWait}ms after wake-up wait ${wkWaited}ms (wk=${wkLeft}) input=${JSON.stringify(inputState)}`);
 
     // mouse look (optional evidence)
     try {

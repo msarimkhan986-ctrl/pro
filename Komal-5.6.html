@@ -4883,6 +4883,7 @@ three/build/three.module.js:
     frames: 0,
     fpsAcc: 0,
     lastPadText: '',
+    lastPadPoll: 0,
     pad: {
       connected: false,
       name: '',
@@ -5583,13 +5584,25 @@ three/build/three.module.js:
     }
   }
 
+  // Poll controllers independently of the render loop so button release edges
+  // and stick look remain reliable even if a software WebGL frame is slow.
+  function pollGamepadTick() {
+    var now = (typeof performance !== 'undefined' && performance.now)
+      ? performance.now()
+      : Date.now();
+    var dt = S.lastPadPoll ? (now - S.lastPadPoll) / 1000 : 0.03;
+    S.lastPadPoll = now;
+    if (!isFinite(dt) || dt < 0) dt = 0;
+    if (dt > 0.25) dt = 0.25;
+    pollGamepad(dt, window.__G);
+  }
+
   function frameLoop(now) {
     window.requestAnimationFrame(frameLoop);
     var dt = (now - (frameLoop.last || now)) / 1000;
     frameLoop.last = now;
     if (!isFinite(dt) || dt < 0) dt = 0;
     var g = window.__G;
-    pollGamepad(dt, g);
     var khx = window.__KHX;
     var khxOpen = false;
     try { khxOpen = !!(khx && khx.status && khx.status().panelOpen); } catch (_) {}
@@ -5651,6 +5664,7 @@ three/build/three.module.js:
     updatePadUI();
     hookBack();
     setInterval(tick, 250);
+    setInterval(pollGamepadTick, 30);
     window.requestAnimationFrame(frameLoop);
   }
 

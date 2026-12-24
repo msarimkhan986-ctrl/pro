@@ -401,6 +401,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     console.log('pause visible:', pauseVisible, 'pro before:', JSON.stringify(beforePro));
     let saveRaw = null;
     if (pauseVisible) {
+      // The game intentionally refuses saving during the opening prologue (k.pro truthy)
+      // before the player has entered the palace. Clear only that story flag so the real
+      // pause -> Save -> localStorage -> reload -> Continue code path can be exercised
+      // without replaying the full opening sequence (same setup as audit-android.cjs).
+      const proNow = await page.evaluate(() => !!(window.__G && window.__G.pro));
+      if (proNow) {
+        await page.evaluate(() => { if (window.__G) window.__G.pro = 0; });
+        console.log('cleared prologue flag for save-path test (k.pro 1 -> 0)');
+      }
       await page.locator('#pSave').click();
       await page.waitForTimeout(800);
       saveRaw = await page.evaluate(() => localStorage.getItem('aakhri-saans-save-1'));
@@ -413,7 +422,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     let saveObj = null;
     try { saveObj = saveRaw ? JSON.parse(saveRaw) : null; } catch (e) { saveObj = null; }
     console.log('save exists:', !!saveRaw, 'len:', saveRaw ? saveRaw.length : 0, 'keys:', saveObj ? Object.keys(saveObj).join(',') : 'none');
-    const savedPos = saveObj && saveObj.p && saveObj.p.pos ? saveObj.p.pos : (saveObj && saveObj.pos) || null;
+    const savedPos = saveObj && saveObj.p && saveObj.p.pos ? saveObj.p.pos : (saveObj && saveObj.pos) || (saveObj && saveObj.x !== undefined ? { x: saveObj.x, z: saveObj.z } : null);
     console.log('saved pos candidate:', JSON.stringify(savedPos), 'pos before save:', JSON.stringify(posBefore));
 
     // reload the whole page (fresh WebView/browser boot) and continue

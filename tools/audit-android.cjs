@@ -901,6 +901,46 @@ async function main() {
   rec(5, 'New Game reaches play mode offline (modes: ' + [...new Set(modesSeen)].join(' -> ') + ')', t5 ? 'PASS' : 'FAIL',
     `mode=${st.mode} time=${st.time} pos=${JSON.stringify(st.pos)} hud=${st.hud}`);
 
+  // ---------- T6: Android hardware Back ----------
+  // Verify that hardware Back is handled by the wrapper instead of finishing
+  // the Activity during gameplay: first Back opens the game's pause menu,
+  // second Back resumes play.
+  console.log('stage=7b T6 hardware Back at ' + new Date().toISOString());
+  let t6Back = false;
+  try {
+    if (st.mode === 'play') {
+      await sleep(300);
+      adb(['shell', 'input', 'keyevent', 'KEYCODE_BACK'], { timeout: 20000 });
+      let pausedState = {};
+      let paused = false;
+      for (let i = 0; i < 25; i++) {
+        await sleep(300);
+        pausedState = await state().catch(() => ({}));
+        if (pausedState.mode === 'pause') { paused = true; break; }
+      }
+      rec(6, 'Hardware Back opens in-game pause instead of closing app', paused ? 'PASS' : 'FAIL',
+        `mode=${pausedState.mode} pro=${pausedState.pro}`);
+      let resumed = false, resumedState = {};
+      if (paused) {
+        adb(['shell', 'input', 'keyevent', 'KEYCODE_BACK'], { timeout: 20000 });
+        for (let i = 0; i < 25; i++) {
+          await sleep(300);
+          resumedState = await state().catch(() => ({}));
+          if (resumedState.mode === 'play') { resumed = true; break; }
+        }
+        rec(6, 'Hardware Back from pause resumes gameplay', resumed ? 'PASS' : 'FAIL',
+          `mode=${resumedState.mode}`);
+      } else {
+        rec(6, 'Hardware Back from pause resumes gameplay', 'NOT TESTED', 'pause was not reached');
+      }
+      t6Back = paused && resumed;
+    } else {
+      rec(6, 'Hardware Back gameplay protection', 'NOT TESTED', `gameplay not reached (mode=${st.mode})`);
+    }
+  } catch (e) {
+    rec(6, 'Hardware Back gameplay protection', 'FAIL', 'error: ' + String(e).slice(0, 200));
+  }
+
   // ---------- T6: 3D gameplay ----------
   console.log('stage=8 T6 3D/input at ' + new Date().toISOString());
   let t6 = false;
@@ -1015,7 +1055,7 @@ async function main() {
       rec(6, 'Touch camera drag rotates the player view', 'NOT TESTED', 'error: ' + String(e).slice(0, 160));
     }
 
-    t6 = animOk && drawn && moved;
+    t6 = t6Back && animOk && drawn && moved;
   } catch (e) {
     rec(6, '3D gameplay', 'FAIL', 'error: ' + String(e).slice(0, 240));
   }

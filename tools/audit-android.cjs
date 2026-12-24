@@ -33,6 +33,15 @@ const rec = (task, name, status, detail) => {
   console.log(`${status.padEnd(10)} [T${task}] ${name}${detail ? ' — ' + detail : ''}`);
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const waitExpr = async (c, expr, timeoutMs, evalTimeoutMs) => {
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    const v = await c.evaluate(expr, true, evalTimeoutMs || 60000).catch(() => false);
+    if (v) return v;
+    await sleep(1200);
+  }
+  return false;
+};
 
 function parseArgs(argv) {
   const out = { apk: null, report: null };
@@ -1206,15 +1215,6 @@ async function main() {
     const clickXY = async (c, x, y) => {
       await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 }, 8000);
       await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 }, 8000);
-    };
-    const waitExpr = async (c, expr, timeoutMs, evalTimeoutMs) => {
-      const end = Date.now() + timeoutMs;
-      while (Date.now() < end) {
-        const v = await c.evaluate(expr, true, evalTimeoutMs || 60000).catch(() => false);
-        if (v) return v;
-        await sleep(1200);
-      }
-      return false;
     };
     const resumeSaved = async (c) => {
       await sleep(500);

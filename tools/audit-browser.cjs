@@ -637,6 +637,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // Portable offline backup: export must be checksum-protected; a tampered backup
     // must be rejected without mutating saves; a valid backup must restore the exact save.
     try {
+      // The earlier journal checks deliberately resumed play, so reopen the Journal
+      // before interacting with its export/import controls.
+      await page.evaluate(() => { if (window.__KHD && !window.__KHD.status().open) window.__KHD.openOverlay(); });
+      await page.waitForTimeout(250);
       const exp0 = await page.evaluate(() => {
         const raw = window.__KHD.exportBackup();
         let meta = null;
@@ -673,6 +677,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       rec(12, 'Portable offline save backup exports with checksum, rejects tampered import safely and restores exact save', backupOk ? 'PASS' : 'FAIL', JSON.stringify({ meta: exp0.meta, exportUiLen: (exportUi || '').length, exportMsg, rejectMsg, afterReject, importMsg, afterImportRawMatches: afterImport.raw === saveBefore, afterImportVault: afterImport.vault, contDisabled: afterImport.contDisabled }));
     } catch (e) {
       rec(12, 'Portable offline save backup export/import integrity', 'FAIL', 'error: ' + String(e).slice(0, 300));
+    } finally {
+      await page.evaluate(() => { const k = window.__KHD; if (k && k.status && k.status().open) k.closeOverlay(); }).catch(() => {});
+      await page.waitForTimeout(150);
+      if (await page.evaluate(() => window.__G && window.__G.mode) === 'pause') {
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(300);
+      }
     }
 
     // Controller path: inject a standards-shaped gamepad and verify movement key, right-stick look, pause and resume.

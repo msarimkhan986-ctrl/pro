@@ -14,6 +14,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.window.OnBackInvokedDispatcher;
 import android.webkit.ConsoleMessage;
 import android.webkit.JsPromptResult;
 import android.webkit.JsResult;
@@ -44,9 +45,14 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        // Hardware Back is handled through onBackPressed()/dispatchKeyEvent().
-        // The manifest opts out of OnBackInvokedCallback so this legacy path stays
-        // deterministic on API 33+ emulators and devices.
+        // Hardware Back is routed to the game's own pause handler on every
+        // supported Android version: OnBackInvokedCallback on API 33+, and the
+        // legacy onBackPressed()/dispatchKeyEvent() path on older releases.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                    this::handleBack);
+        }
         // Allow Chrome DevTools Protocol inspection (adb forward + CDP) ONLY on
         // debuggable builds, so automated on-emulator audits can drive the real
         // WebView. Release builds keep debugging disabled.

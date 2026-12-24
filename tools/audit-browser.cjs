@@ -719,11 +719,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       return { activeKeys: window.__KHD.status().gamepad.activeKeys, keyW: !!(g && g.keys && g.keys.KeyW), mode: g && g.mode };
     });
     await page.evaluate(() => { window.__fakePad.axes = [0, 0, 1, 0]; });
-    await page.waitForTimeout(450);
-    const lookState = await page.evaluate(() => ({
-      yaw: window.__G && window.__G.p && window.__G.p.yaw,
-      axes: window.__fakePad.axes.slice()
-    }));
+    // Software WebGL frames and timer callbacks can be starved for several
+    // hundred ms. Hold the right stick and sample until the gamepad poll has
+    // actually produced yaw movement, instead of assuming one fixed tick.
+    let lookState = { yaw: beforePad.yaw, axes: [0, 0, 1, 0] }, lookWait = 0;
+    for (let i = 0; i < 20; i++) {
+      await page.waitForTimeout(150);
+      lookWait += 150;
+      lookState = await page.evaluate(() => ({
+        yaw: window.__G && window.__G.p && window.__G.p.yaw,
+        axes: window.__fakePad.axes.slice()
+      }));
+      if (beforePad.yaw !== null && lookState.yaw !== null && Math.abs(Number(lookState.yaw) - Number(beforePad.yaw)) > 0.05) break;
+    }
     await page.evaluate(() => { window.__fakePad.axes = [0, 0, 0, 0]; });
     await page.waitForTimeout(200);
     const releasedState = await page.evaluate(() => ({ keyW: !!(window.__G && window.__G.keys && window.__G.keys.KeyW), mode: window.__G && window.__G.mode }));
@@ -738,7 +746,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const resumeByPad = await page.evaluate(() => window.__G && window.__G.mode);
     const yawDelta = (beforePad.yaw !== null && lookState.yaw !== null) ? Math.abs(Number(lookState.yaw) - Number(beforePad.yaw)) : 0;
     const padOk = !!(padConnected.connected && /Komal QA/.test(padConnected.name || '') && stickState.activeKeys.includes('KeyW') && stickState.keyW && stickState.mode === 'play' && yawDelta > 0.05 && !releasedState.keyW && pauseByPad === 'pause' && pausedHeld === 'pause' && resumeByPad === 'play');
-    rec(12, 'Standard gamepad drives movement, right-stick look, pause and resume', padOk ? 'PASS' : 'FAIL', JSON.stringify({ padConnected, stickState, beforeYaw: beforePad.yaw, lookYaw: lookState.yaw, yawDelta, releasedState, pauseByPad, pausedHeld, resumeByPad }));
+    rec(12, 'Standard gamepad drives movement, right-stick look, pause and resume', padOk ? 'PASS' : 'FAIL', JSON.stringify({ padConnected, stickState, beforeYaw: beforePad.yaw, lookYaw: lookState.yaw, yawDelta, lookWait, releasedState, pauseByPad, pausedHeld, resumeByPad }));
     // Clean up test controller and restore default FPS preference for later checks.
     await page.evaluate(() => {
       if (window.__fakePad) { window.__fakePad.axes = [0, 0, 0, 0]; window.__fakePad.buttons.forEach((b) => { b.pressed = false; b.value = 0; }); }

@@ -2,8 +2,8 @@
 
 **Date:** 2026-12-24  
 **Branch:** `appjet`  
-**Final source commit:** `8334d2d` (`Edit tools/audit-android.cjs`)  
-**Verified GitHub Actions run:** [51634551405](https://github.com/msarimkhan986-ctrl/pro/actions/runs/51634551405) (#92)  
+**Final source commit:** `b1c3fc8` (`Edit .github/workflows/build-android-apk.yml`, latest game source `049e80c`)  
+**Verified GitHub Actions run:** [51637419356](https://github.com/msarimkhan986-ctrl/pro/actions/runs/51637419356) (#94)  
 **Final APK:** [Komal-Horror-5.6-debug.apk](https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/Komal-Horror-5.6-debug.apk)  
 **Release page:** [komal-horror-5.6-apk](https://github.com/msarimkhan986-ctrl/pro/releases/tag/komal-horror-5.6-apk)
 
@@ -13,12 +13,12 @@
 
 | Item | Value |
 |---|---|
-| APK size | **3,557,690 bytes** (3.39 MB) |
-| APK SHA-256 | `2a1b0f356bd3d71904db6f56ae428104b8e6542dde41a05c16a32ea0f38b3de7` |
-| Embedded `assets/Komal-5.6.html` SHA-256 | `e3fde0bd9bf378d7abae822589bc320bab4153fa69242af88aeb1247f170b2ec` |
-| Working HTML SHA-256 | `e3fde0bd9bf378d7abae822589bc320bab4153fa69242af88aeb1247f170b2ec` |
+| APK size | **3,558,226 bytes** (3.39 MB) |
+| APK SHA-256 | `c7ae8006d912f1d3ca73ad97b25afd994a474475b3fc126a643a0620ee7a5eff` |
+| Embedded `assets/Komal-5.6.html` SHA-256 | `646b25d5445803777a737e8c66264270ca95d4de37a81358c1e33aef7d26fb5b` |
+| Working HTML SHA-256 | `646b25d5445803777a737e8c66264270ca95d4de37a81358c1e33aef7d26fb5b` |
 | Original verified backup SHA-256 | `3017b12e07364ec165a27526224970b17fe70cf789ea9c196f9a6cdd01d634de` (unchanged) |
-| Emulator audit asset | 9,298 bytes; SHA-256 `131a995a5fa0f59c4acef09364196579880f9043048225e57f7330d95d2b23eb` |
+| Emulator audit asset | 9,281 bytes; SHA-256 `73e0e104392befd5a0a19bd8aaa07b8d8a535a66b7f928c81ed3ce2b86464e78` |
 | Emulator audit result | **`ANDROID AUDIT RESULT: ALL PASSED` — 21/21 PASS** |
 
 The downloaded release APK, its extracted game HTML and its embedded game HTML were verified against the hashes above. Original backup remains byte-for-byte unchanged.
@@ -29,7 +29,7 @@ The downloaded release APK, its extracted game HTML and its embedded game HTML w
 
 The new offline layer is injected by `tools/apply-komal-definitive.py` from `upgrade/komal-definitive.js`:
 
-- **Gamepad controller support** — standard controller mapping for movement, look, interact, pause and journal; sensitivity and toggle in settings.
+- **Gamepad controller support** — standard controller mapping for movement, look, interact, pause and journal; sensitivity and toggle in settings. Polling runs on an independent 30 ms timer so release edges, pause/resume and right-stick look stay reliable even when software WebGL rendering frames are slow.
 - **Field Journal overlay** — live run summary showing mission/day/mode and objective notes, accessible from menu/HUD and keyboard shortcut.
 - **Offline Save Vault** — automatic export/backup of saves to local storage with integrity summary, visible save count and manual backup/import controls.
 - **FPS / performance HUD option** — toggleable on-screen FPS readout; fixed its update path so the counter updates during play.
@@ -45,7 +45,7 @@ These features are layered around the existing game without rebuilding the origi
 
 ### Automated browser audit — **PASS (23/23, 0 FAIL, 0 NOT TESTED)**
 
-Run `node tools/audit-browser.cjs` against the final HTML `e3fde0bd…b2ec`:
+Run `node tools/audit-browser.cjs` against the final HTML `646b25d5…fb5b`:
 
 - 0 network/external requests, 0 failed resource loads, 0 uncaught JS errors, 0 console errors.
 - Game ID, New Game, 3D rendering, movement, touch look, audio/SFX/voice, save/Continue, Atmosphere+ and Definitive Journal/settings/vault checks pass.
@@ -60,22 +60,22 @@ Latest release audit output (`ANDROID_EMULATOR_AUDIT.txt`) on Android API 34 x86
 | T4 Game ID creation | **PASS** | ID persisted, main menu opens, `bNewVisible=true`. |
 | T5 New Game | **PASS** | `mode=play`, HUD visible, offline (`intro -> play`). |
 | T6 Hardware Back pause/resume | **PASS** | Pause opens, Back resumes play. |
-| T6 Game loop | **PASS** | `dt=0.850s` over 1400 ms. |
-| T6 3D rendering | **PASS** | Real screenshot non-black, 85.5% lit pixels. |
-| T6 WASD movement | **PASS** | Player moved 2.746 units in 1.6s. |
+| T6 Game loop | **PASS** | `dt=0.417s` over 700 ms. |
+| T6 3D rendering | **PASS** | 720x1280 screenshot non-black, 85.4% lit pixels. |
+| T6 WASD movement | **PASS** | Player moved 1.677 units in 1.6s. |
 | T6 Touch camera drag | **PASS** | Yaw `0 -> -0.464`. |
 | T7 AudioContext | **PASS** | Running at 48 kHz, 22 starts, destination connected. |
-| T7 SFX signal | **PASS** | Peak 0.99911, no errors. |
-| T7 Voice engine | **PASS** | `speak('dhoond')` returned true, peak 0.80571. |
+| T7 SFX signal | **PASS** | Peak 1, starts 22->23, no errors. |
+| T7 Voice engine | **PASS** | `speak('dhoond')` returned true, starts 23->24, peak 0.96677. |
 | T7 Ambient audio | **PASS** | Peak 1. |
-| T8 Save + Continue across reload | **PASS** | Save persisted (1025 bytes), position restored exactly (`dPos=0`). |
-| **T12 Definitive layer** | **PASS** | Journal opened/closed, live stats rendered, save vault valid (`count=1`, `valid=true`). |
+| T8 Save + Continue across reload | **PASS** | Save persisted (1023 bytes), position restored exactly (`dPos=0`). |
+| **T12 Definitive layer** | **PASS** | Journal opened/closed, live stats rendered, save vault valid (`count=1`, `valid=true`, `sum=488fbaff`). |
 | T9 Offline | **PASS** | `nonFileRequests=0`, all 20 requests file-based. |
 | T10 Resource loads | **PASS** | `failed=0`. |
 | T10 JavaScript errors | **PASS** | `pageErrors=0`. |
 | T10 Console errors | **PASS** | `consoleErrors=0`. |
 | T10 Renderer crash | **PASS** | No WebView renderer crash. |
-| T10 Process alive | **PASS** | PID alive after audit. |
+| T10 Process alive | **PASS** | PID 3487 alive after audit. |
 | T10 Fatal logcat | **PASS** | `fatalLines=0`. |
 
 **Limitations of this verification:** the Android audit ran on an API 34 x86_64 emulator only. A physical phone, full manual playthrough of all five missions/puzzles/endings, every enemy AI state, multiple screen sizes, long-run stability and real-device FPS/battery profiling remain **NOT TESTED**. Those are not claimed complete.
@@ -115,4 +115,5 @@ Latest release audit output (`ANDROID_EMULATOR_AUDIT.txt`) on Android API 34 x86
 - Upgrade source: `upgrade/komal-upgrade.js` (Atmosphere+ v1.1.0), `upgrade/komal-definitive.js` (Definitive Edition 2.0).
 - Injectors: `tools/apply-komal-upgrade.py`, `tools/apply-komal-definitive.py`.
 - Audits: `node tools/audit-browser.cjs`; Android audit harness `tools/audit-android.cjs` driven by CI.
+- Dependency security scan: **PASS** (OSV-Scanner 2.7.0, 213 resolved packages checked, 0 findings; dependency files unchanged by the gamepad polling fix).
 - Every rebuild re-signs the APK with fresh signing timestamps, so the APK file SHA-256 changes per build; the embedded game hash and original backup hash are the stable content checks.

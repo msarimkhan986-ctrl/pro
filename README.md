@@ -11,14 +11,14 @@ offline Save Vault, settings persistence and FPS HUD). The Android app declares
 
 ## Download the verified Android APK
 
-[**Komal-Horror-5.6-debug.apk**](https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/Komal-Horror-5.6-debug.apk) — 3,557,690 bytes
+[**Komal-Horror-5.6-debug.apk**](https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/Komal-Horror-5.6-debug.apk) — 3,558,226 bytes
 
-- APK SHA-256: `2a1b0f356bd3d71904db6f56ae428104b8e6542dde41a05c16a32ea0f38b3de7`
-- Embedded `assets/Komal-5.6.html` SHA-256: `e3fde0bd9bf378d7abae822589bc320bab4153fa69242af88aeb1247f170b2ec`
-- Verified CI run: [51634551405](https://github.com/msarimkhan986-ctrl/pro/actions/runs/51634551405) (commit `8334d2d`) — `build-apk` PASS and `emulator-audit` PASS (**21/21 PASS, 0 FAIL, 0 NOT TESTED**).
-- Browser audit: **23/23 PASS** (`node tools/audit-browser.cjs` on the final HTML).
+- APK SHA-256: `c7ae8006d912f1d3ca73ad97b25afd994a474475b3fc126a643a0620ee7a5eff`
+- Embedded `assets/Komal-5.6.html` SHA-256: `646b25d5445803777a737e8c66264270ca95d4de37a81358c1e33aef7d26fb5b`
+- Verified CI run: [51637419356](https://github.com/msarimkhan986-ctrl/pro/actions/runs/51637419356) (commit `b1c3fc8`) — `build-apk` PASS and `emulator-audit` PASS (**21/21 PASS, 0 FAIL, 0 NOT TESTED**).
+- Browser audit: **23/23 PASS** (`node tools/audit-browser.cjs` on the final HTML `646b25d5…fb5b`).
 - Release page: [komal-horror-5.6-apk](https://github.com/msarimkhan986-ctrl/pro/releases/tag/komal-horror-5.6-apk)
-- Emulator audit: [ANDROID_EMULATOR_AUDIT.txt](https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/ANDROID_EMULATOR_AUDIT.txt) — 9,298 bytes, SHA-256 `131a995a5fa0f59c4acef09364196579880f9043048225e57f7330d95d2b23eb` (`ANDROID AUDIT RESULT: ALL PASSED`, includes T12 Definitive layer)
+- Emulator audit: [ANDROID_EMULATOR_AUDIT.txt](https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/ANDROID_EMULATOR_AUDIT.txt) — 9,281 bytes, SHA-256 `73e0e104392befd5a0a19bd8aaa07b8d8a535a66b7f928c81ed3ce2b86464e78` (`ANDROID AUDIT RESULT: ALL PASSED`, includes T12 Definitive layer)
 
 Install by downloading the APK on an Android 7.0+ phone, allowing the browser or
 file manager to install unknown apps, tapping the file and installing. Or use:

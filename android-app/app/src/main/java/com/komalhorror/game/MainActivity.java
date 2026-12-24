@@ -208,11 +208,39 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
-        } else {
+        if (webView == null) {
             super.onBackPressed();
+            return;
         }
+        // The game is a single-page WebView, so goBack() cannot open its pause
+        // screen. Route hardware Back into the game's own keyboard handlers:
+        // Escape pauses/resumes gameplay and closes overlays, Enter advances
+        // the intro. Only leave the Activity from the main menu / login screen
+        // (where no gameplay overlay or pause menu is open).
+        String script =
+                "(function(){" +
+                "var g=window.__G||{},m=g.mode||'',i;" +
+                "var overlays=['pause','set','inv','map','note','pad','cctv','mis','cred','prog'];" +
+                "for(i=0;i<overlays.length;i++){" +
+                "var e=document.getElementById(overlays[i]);" +
+                "if(e&&e.classList.contains('on')){" +
+                "window.dispatchEvent(new KeyboardEvent('keydown',{code:'Escape',key:'Escape',bubbles:true,cancelable:true}));" +
+                "return 'handled';}}" +
+                "if(m==='play'||m==='cine'){" +
+                "window.dispatchEvent(new KeyboardEvent('keydown',{code:'Escape',key:'Escape',bubbles:true,cancelable:true}));" +
+                "return 'handled';}" +
+                "if(m==='intro'){" +
+                "window.dispatchEvent(new KeyboardEvent('keydown',{code:'Enter',key:'Enter',bubbles:true,cancelable:true}));" +
+                "return 'handled';}" +
+                "if(['login','menu','dead','end'].indexOf(m)<0&&m!==''){" +
+                "window.dispatchEvent(new KeyboardEvent('keydown',{code:'Escape',key:'Escape',bubbles:true,cancelable:true}));" +
+                "return 'handled';}" +
+                "return 'exit';})()";
+        webView.evaluateJavascript(script, value -> {
+            if (!"\"handled\"".equals(value)) {
+                MainActivity.super.onBackPressed();
+            }
+        });
     }
 
     @Override

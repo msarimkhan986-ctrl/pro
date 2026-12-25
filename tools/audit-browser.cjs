@@ -1079,6 +1079,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         if (g.stats) g.stats.deaths = 2;
         if (p) { p.hp = 27; p.batt = 0.18; }
         if (g.inv) { g.inv.med = 2; g.inv.bat = 1; g.inv.fuse = 3; }
+        const guides = [1, 2, 3, 4, 5, 6].map((n) => k.missionGuide(n));
+        const coachStates = {};
+        for (const cs of ['patrol', 'search', 'chase', 'attack', 'stun', 'scripted']) {
+          m.state = cs;
+          k.refresh();
+          coachStates[cs] = k.status().coach.text;
+        }
+        m.state = 'chase';
         const st = k.refresh();
         k.open();
         const panel = document.getElementById('khlPanel');
@@ -1104,7 +1112,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         const on = k.refresh();
         return {
           version: k.version, mode0, st, panelText, classOpen, visible, readout, brief, journey,
-          stored, inBackup, closedOpen, off, offHud, offBody, on, guide: k.missionGuide(3)
+          stored, inBackup, closedOpen, off, offHud, offBody, on, guide: k.missionGuide(3), guides, coachStates
         };
       } finally {
         try {
@@ -1134,7 +1142,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       dRun.stored && dRun.stored.tracker === true && dRun.stored.vitals === true && dRun.stored.coach === true && dRun.stored.grade === true &&
       dRun.inBackup === true && dRun.off && dRun.off.prefs.tracker === false && dRun.off.prefs.vitals === false && dRun.off.prefs.coach === false && dRun.off.prefs.grade === false &&
       dRun.offHud === true && dRun.offBody === true && dRun.on && dRun.on.hud.on === true &&
-      dRun.guide && dRun.guide.mission === 3 && /Restoring the Generator/.test(dRun.guide.name));
+      dRun.guide && dRun.guide.mission === 3 && /Restoring the Generator/.test(dRun.guide.name) &&
+      dRun.guides && dRun.guides.length === 6 && dRun.guides.every((x) => x && x.name && x.hint && x.hint.length > 20) &&
+      dRun.coachStates && /Patrol/.test(dRun.coachStates.patrol) && /Searching/.test(dRun.coachStates.search) &&
+      /Hunt/.test(dRun.coachStates.chase) && /Too close/.test(dRun.coachStates.attack) &&
+      /Stunned/.test(dRun.coachStates.stun) && /Finale/.test(dRun.coachStates.scripted));
     rec(16, 'Definitive 2.6.0 Director\'s Cut: Objective/Vitals HUD, six-mission Field Brief, live AI Coach, Run Grade, prefs in backup work offline', dOk ? 'PASS' : 'FAIL', JSON.stringify({ d0, dRun: dRun ? Object.assign({}, dRun, { panelText: dRun.panelText.slice(0, 160), readout: dRun.readout.slice(0, 220), brief: dRun.brief.slice(0, 160), journey: dRun.journey.slice(0, 180) }) : null }));
     await page.waitForTimeout(250);
   } catch (e) {

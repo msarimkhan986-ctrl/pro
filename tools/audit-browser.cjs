@@ -1153,6 +1153,108 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     rec(16, 'Definitive 2.6.0 Director\'s Cut layer verification', 'FAIL', 'error: ' + String(e).slice(0, 350));
   }
 
+  // ---------- T17: Campaign 1-6, AI coach states, ending seal, overlay performance ----------
+  try {
+    const c17 = await page.evaluate(async () => {
+      const k = window.__KHL, g = window.__G, d = window.__KHD, m = g && g.mon;
+      if (!k || !g || !d || !m) return { err: 'missing-layer-or-game' };
+      const save = {
+        m: g.m, day: g.day, state: m.state,
+        target: m.target ? { x: m.target.x, z: m.target.z } : null,
+        mpos: m.pos ? { x: m.pos.x, z: m.pos.z } : null,
+        inv: Object.assign({}, g.inv || {}),
+        stats: Object.assign({}, g.stats || {}),
+        hp: g.p ? g.p.hp : null,
+        batt: g.p ? g.p.batt : null
+      };
+      const sentinel = 'aakhri-saans-endings-audit';
+      const oldSentinel = localStorage.getItem(sentinel);
+      const out = {};
+      try {
+        out.version = k.version;
+        out.guides = [];
+        for (let n = 1; n <= 6; n++) {
+          g.m = n; if (typeof g.day === 'number') g.day = Math.min(5, n);
+          k.refresh();
+          const st = k.status(), gd = k.missionGuide(n);
+          out.guides.push({ n, name: gd.name, hint: gd.hint, mission: st.mission, day: st.day, obj: st.objective.objective });
+        }
+        g.m = 3; if (typeof g.day === 'number') g.day = 2;
+        k.open();
+        const pst = k.status();
+        out.panel = { visible: pst.panelVisible, hasGuide: /Restoring the Generator/.test(pst.panelText), hasVitals: /Vitals:/.test(pst.panelText), hasGrade: /Run Grade:/.test(pst.panelText) };
+        k.close();
+        const states = ['idle', 'patrol', 'suspicious', 'investigate', 'search', 'hunt', 'chase', 'attack', 'stun', 'scripted'];
+        out.coaches = states.map((s) => {
+          m.state = s; k.refresh();
+          const co = k.status().coach;
+          return { s, state: co.state, threat: !!co.threat, textLen: co.text.length };
+        });
+        out.journeyBefore = d.journey ? d.journey() : null;
+        localStorage.setItem(sentinel, JSON.stringify({ good: true, secret: true }));
+        out.journeyAfter = d.journey ? d.journey() : null;
+        m.state = 'chase';
+        if (g.p) { g.p.hp = 27; g.p.batt = 0.18; }
+        if (g.inv) Object.assign(g.inv, { med: 2, bat: 1, fuse: 3 });
+        if (g.stats) g.stats.deaths = 2;
+        k.setPrefs({ tracker: true, vitals: true, coach: true, grade: true });
+        const st3 = k.refresh();
+        out.hud = { on: st3.hud.on, text: st3.hud.text.slice(0, 600), mission: st3.mission, day: st3.day, hp: st3.vitals.hp, torch: st3.vitals.torch, coach: st3.coach.state, threat: st3.coach.threat, grade: st3.grade, best: st3.best };
+        const t0 = performance.now(), tick0 = st3.ticks, time0 = Number(g.time) || 0;
+        let frames = 0;
+        await new Promise((resolve) => {
+          function step() {
+            frames++;
+            if (performance.now() - t0 < 1100) requestAnimationFrame(step);
+            else resolve();
+          }
+          requestAnimationFrame(step);
+        });
+        const st4 = k.refresh();
+        out.perf = { elapsedMs: Math.round(performance.now() - t0), frames, ticksDelta: st4.ticks - tick0, gameTimeDelta: +(Number((Number(g.time) || 0) - time0).toFixed(3)), errors: st4.errors };
+        k.setPrefs({ tracker: false, vitals: false, coach: false, grade: false });
+        const stOff = k.status();
+        out.off = { hudOn: stOff.hud.on, bodyOff: stOff.hud.hidden, vitalsOff: stOff.hud.vitalsOff, coachOff: stOff.hud.coachOff };
+      } finally {
+        g.m = save.m; if (typeof g.day === 'number') g.day = save.day;
+        m.state = save.state;
+        if (save.target && m.target) { m.target.x = save.target.x; m.target.z = save.target.z; }
+        if (save.mpos && m.pos) { m.pos.x = save.mpos.x; m.pos.z = save.mpos.z; }
+        if (g.inv) { Object.keys(g.inv).forEach((x) => delete g.inv[x]); Object.assign(g.inv, save.inv); }
+        if (g.stats) { Object.keys(g.stats).forEach((x) => delete g.stats[x]); Object.assign(g.stats, save.stats); }
+        if (g.p) { if (save.hp !== null) g.p.hp = save.hp; if (save.batt !== null) g.p.batt = save.batt; }
+        try { if (oldSentinel === null) localStorage.removeItem(sentinel); else localStorage.setItem(sentinel, oldSentinel); } catch (_) {}
+        k.resetPrefs(); k.close(); k.refresh();
+      }
+      return out;
+    });
+    const ch = (s) => (c17.coaches || []).find((x) => x.s === s) || {};
+    const names = new Set((c17.guides || []).map((x) => x.name));
+    const c17Ok = !!(c17 && !c17.err && c17.version === '2.6.0' &&
+      c17.guides && c17.guides.length === 6 && names.size === 6 &&
+      c17.guides.every((x, i) => x && x.name && x.hint && x.hint.length > 20 && x.mission === i + 1 && x.day === Math.min(5, i + 1) && x.obj && x.obj.length > 5) &&
+      c17.panel && c17.panel.visible === true && c17.panel.hasGuide && c17.panel.hasVitals && c17.panel.hasGrade &&
+      c17.coaches && c17.coaches.length === 10 && c17.coaches.every((x) => x.textLen > 15) &&
+      ch('idle').state === 'patrol' && ch('idle').threat === false &&
+      ch('patrol').state === 'patrol' && ch('patrol').threat === false &&
+      ch('suspicious').state === 'suspicious' && ch('suspicious').threat === false &&
+      ch('search').state === 'search' && ch('search').threat === false &&
+      ch('chase').state === 'chase' && ch('chase').threat === true &&
+      ch('attack').state === 'attack' && ch('attack').threat === true &&
+      ch('stun').state === 'stun' && ch('stun').threat === false &&
+      ch('scripted').state === 'scripted' && ch('scripted').threat === true &&
+      c17.journeyAfter && c17.journeyAfter.endingCount >= 2 &&
+      c17.hud && c17.hud.on === true && /Mission 3/i.test(c17.hud.text) && /HP 27/.test(c17.hud.text) && /Torch 18%/.test(c17.hud.text) &&
+      c17.hud.coach === 'chase' && c17.hud.threat === true && c17.hud.grade && c17.hud.grade.score > 0 && c17.hud.best && c17.hud.best.score > 0 &&
+      c17.perf && c17.perf.elapsedMs >= 800 && c17.perf.frames >= 2 && c17.perf.ticksDelta >= 2 && c17.perf.gameTimeDelta > 0.05 && c17.perf.errors === 0 &&
+      c17.off && c17.off.hudOn === false && c17.off.bodyOff === true && c17.off.vitalsOff === true && c17.off.coachOff === true);
+    rec(17, 'Campaign guides 1-6, ten AI coach states, ending seal, HUD sync and 1s overlay performance remain stable offline', c17Ok ? 'PASS' : 'FAIL',
+      JSON.stringify(c17 ? Object.assign({}, c17, { hud: c17.hud ? Object.assign({}, c17.hud, { text: c17.hud.text.slice(0, 180) }) : null }) : null));
+    await page.waitForTimeout(250);
+  } catch (e) {
+    rec(17, 'Campaign/AI/endings/performance regression verification', 'FAIL', 'error: ' + String(e).slice(0, 350));
+  }
+
   // ---------- T9 + T10: network, errors, assets ----------
   const nonLocal = requests.filter((u) => !u.startsWith('file://') && !u.startsWith('data:') && !u.startsWith('blob:'));
   const localOnly = requests.filter((u) => u.startsWith('file://'));

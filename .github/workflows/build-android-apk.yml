@@ -511,9 +511,22 @@ jobs:
           STATUS=0
           # Outer timeout is a backstop in case the Node watchdog cannot fire; the
           # harness writes its report incrementally so partial test results survive.
-          AUDIT_TIMEOUT_MS=660000 timeout --signal=TERM --kill-after=20s 720s \
-            node tools/audit-android.cjs --apk "$APK" --report ANDROID_EMULATOR_AUDIT.txt || STATUS=$?
+          run_audit() {
+            AUDIT_TIMEOUT_MS=660000 timeout --signal=TERM --kill-after=20s 720s \
+              node tools/audit-android.cjs --apk "$APK" --report ANDROID_EMULATOR_AUDIT.txt
+          }
+          run_audit || STATUS=$?
           log "audit exit status: $STATUS"
+          if [ "$STATUS" -ne 0 ] && [ -f ANDROID_EMULATOR_AUDIT.txt ] \
+              && grep -q -E "CDP socket closed|WebView renderer crashed|code=1006" ANDROID_EMULATOR_AUDIT.txt; then
+            log "Transient WebView/CDP disconnect detected; retrying on-Android audit once"
+            cp ANDROID_EMULATOR_AUDIT.txt ANDROID_EMULATOR_AUDIT_ATTEMPT1.txt || true
+            timeout 20s "$ADB" shell am force-stop com.komalhorror.game >/dev/null 2>&1 || true
+            sleep 2
+            STATUS=0
+            run_audit || STATUS=$?
+            log "audit retry exit status: $STATUS"
+          fi
           if [ ! -s ANDROID_EMULATOR_AUDIT.txt ]; then
             echo "audit harness exited $STATUS without writing a report" > ANDROID_EMULATOR_AUDIT.txt
             cat "$DIAG" >> ANDROID_EMULATOR_AUDIT.txt 2>/dev/null || true

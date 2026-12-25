@@ -19,6 +19,7 @@ import android.window.OnBackInvokedDispatcher;
 import android.webkit.ConsoleMessage;
 import android.webkit.JsPromptResult;
 import android.webkit.JsResult;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -39,6 +40,7 @@ public class MainActivity extends Activity {
 
     private static final String TAG = "KomalHorror";
     private static final String GAME_URL = "file:///android_asset/Komal-5.6.html";
+    private static final String EXTRA_RENDERER_RECOVERY = "komal_renderer_recovery";
 
     private WebView webView;
 
@@ -119,6 +121,37 @@ public class MainActivity extends Activity {
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                boolean didCrash = detail != null && detail.didCrash();
+                Log.e(TAG, "WebView render process gone: didCrash=" + didCrash);
+                if (webView == view) {
+                    final WebView dead = view;
+                    dead.post(() -> {
+                        if (webView != dead) {
+                            return;
+                        }
+                        if (dead.getParent() instanceof ViewGroup) {
+                            ((ViewGroup) dead.getParent()).removeView(dead);
+                        }
+                        try {
+                            dead.destroy();
+                        } catch (Exception e) {
+                            Log.w(TAG, "Dead WebView destroy failed", e);
+                        }
+                        webView = null;
+                        // Rebuild the Activity instead of letting Android kill the
+                        // whole app. Game ID, saves and options live in localStorage,
+                        // so the game reopens on its menu with data intact.
+                        if (getIntent() != null) {
+                            getIntent().putExtra(EXTRA_RENDERER_RECOVERY, true);
+                        }
+                        recreate();
+                    });
+                }
+                return true;
+            }
+
+            @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 // Fully offline: block every navigation that is not inside the bundled assets.
                 String url = request.getUrl() != null ? request.getUrl().toString() : "";
@@ -196,7 +229,12 @@ public class MainActivity extends Activity {
             }
         });
 
-        if (savedInstanceState != null) {
+        boolean rendererRecovery = getIntent() != null
+                && getIntent().getBooleanExtra(EXTRA_RENDERER_RECOVERY, false);
+        if (rendererRecovery && getIntent() != null) {
+            getIntent().removeExtra(EXTRA_RENDERER_RECOVERY);
+        }
+        if (savedInstanceState != null && !rendererRecovery) {
             webView.restoreState(savedInstanceState);
         } else {
             webView.loadUrl(GAME_URL);

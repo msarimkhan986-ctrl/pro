@@ -294,6 +294,7 @@
       if (r.optGrade) r.optGrade.checked = !!prefs.grade;
       savePrefs();
       applyFlags();
+      updateHud(S.g || window.__G);
       updateReadout();
     }
     S.sync = sync;

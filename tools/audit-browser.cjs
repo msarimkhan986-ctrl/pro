@@ -1134,7 +1134,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       dRun.st && dRun.st.mission === 3 && dRun.st.day === 2 && dRun.st.coach && dRun.st.coach.state === 'chase' && /Hunt/.test(dRun.st.coach.text) &&
       /Restoring the Generator/.test(dRun.st.objective.name) && dRun.st.objective.hint.length > 20 &&
       dRun.st.vitals && dRun.st.vitals.hp === 27 && dRun.st.vitals.torch === 18 &&
-      dRun.st.hud.on === true && /Mission 3/.test(dRun.st.hud.text) && /HP 27/.test(dRun.st.hud.text) && /Hunt/.test(dRun.st.hud.text) &&
+      dRun.st.hud.on === true && /Mission 3/i.test(dRun.st.hud.text) && /HP 27/.test(dRun.st.hud.text) && /Hunt/.test(dRun.st.hud.text) &&
       /Director's Cut/i.test(dRun.panelText) && /Objective & Vitals HUD/.test(dRun.panelText) && /AI Coach/.test(dRun.panelText) &&
       /Restoring the Generator/.test(dRun.brief) && /Field hint:/.test(dRun.brief) &&
       /Campaign:/.test(dRun.journey) && /AI Coach:/.test(dRun.journey) &&

@@ -470,8 +470,14 @@
     applyFlags();
     var back = S.panelReturnFocus;
     S.panelReturnFocus = null;
-    if (back && back !== document.body && typeof back.focus === 'function' && document.contains(back)) {
-      try { back.focus({ preventScroll: true }); } catch (_) {}
+    var panel = S.refs.panel;
+    var restored = false;
+    if (back && back !== document.body && typeof back.focus === 'function' &&
+        document.contains(back) && !(panel && panel.contains(back))) {
+      try { back.focus({ preventScroll: true }); restored = true; } catch (_) {}
+    }
+    if (!restored && panel && document.activeElement && panel.contains(document.activeElement)) {
+      try { document.activeElement.blur(); } catch (_) {}
     }
   }
   function resetPrefs() {

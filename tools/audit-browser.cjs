@@ -972,8 +972,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   rec(10, 'No renderer crash', crashes.length === 0 ? 'PASS' : 'FAIL', JSON.stringify(crashes));
   if (consoleWarnings.length) console.log('console warnings:', JSON.stringify(consoleWarnings.slice(0, 5)));
 
-  await page.screenshot({ path: path.join(os.tmpdir(), 'komal-audit-final.png') }).catch(() => {});
-  await browser.close();
+  // Software-WebGL pages can occasionally stall the optional final screenshot or
+  // browser teardown. Keep those cleanup steps bounded so the completed audit
+  // result is always printed; functional assertions above are unchanged.
+  await Promise.race([
+    page.screenshot({ path: path.join(os.tmpdir(), 'komal-audit-final.png'), timeout: 8000 }).catch(() => {}),
+    new Promise((resolve) => setTimeout(resolve, 9000))
+  ]);
+  await Promise.race([
+    browser.close().catch(() => {}),
+    new Promise((resolve) => setTimeout(resolve, 8000))
+  ]);
   console.log('\nAUDIT_JSON=' + JSON.stringify({ results, modesSeen }));
   const failedCount = results.filter((r) => r.status === 'FAIL').length;
   console.log(failedCount ? `\nAUDIT RESULT: FAIL (${failedCount} failing checks)` : '\nAUDIT RESULT: ALL PASSED');

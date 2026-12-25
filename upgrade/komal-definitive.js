@@ -929,7 +929,7 @@
       <button type="button" class="khd-btn" id="khdVaultExport">Export Backup</button>
       <button type="button" class="khd-btn" id="khdVaultImport">Import Backup</button>
     </div>
-    <textarea id="khdBackupText" class="khd-backup" spellcheck="false" autocomplete="off" aria-label="Portable save backup code" placeholder="Export creates a backup code here. Paste a backup code here and press Import Backup to restore it offline."></textarea>
+    <textarea id="khdBackupText" class="khd-backup" spellcheck="false" autocomplete="off" aria-label="Portable save backup code" placeholder="Export creates a checksum-protected backup code here with saves, progress, endings, Game IDs and settings. Paste a backup code here and press Import Backup to restore it offline."></textarea>
     <p id="khdMsg" class="khd-msg" role="status" aria-live="polite"></p>
   </div>
   <div class="khd-foot"><button type="button" class="khd-btn" id="khdClose">Close Journal</button></div>
@@ -954,14 +954,15 @@
     refs.vaultExport.onclick = function () {
       var text = exportBackup();
       if (!text) {
-        setMessage('No valid save to export yet — start and save a game first.');
+        setMessage('No valid save or profile data to export yet — start or save a game first.');
         return;
       }
       try {
         refs.backupText.focus();
         refs.backupText.select();
       } catch (_) {}
-      setMessage('Backup code ready (' + text.length + ' chars, checksum protected). Copy and store it safely.');
+      var info = parseBackup(text);
+      setMessage('Backup code ready (' + text.length + ' chars · ' + (info.saveKeys || 0) + ' save + ' + (info.profileKeys || 0) + ' profile keys · checksum protected). Copy and store it safely.');
       renderVault();
     };
     refs.vaultImport.onclick = function () {

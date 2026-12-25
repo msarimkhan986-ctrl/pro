@@ -1301,6 +1301,15 @@ async function main() {
     rec(12, 'Android pause/resume lifecycle hook saves, pauses and foregrounds cleanly', 'FAIL', 'error: ' + String(e).slice(0, 400));
   }
 
+  // ---------- T13: Definitive 2.3.0 Apex Comfort & Coach layer in Android WebView ----------
+  try {
+    const aRun = await cdp.evaluate("(() => { const k = window.__KHA; if (!k) return null; const khd = window.__KHD; const opened = k.open(); const panel = document.getElementById('khaPanel'); const text = panel ? panel.innerText : ''; const sub = document.getElementById('sub'); k.setPrefs({ textScale: 'normal', highContrast: false, reduceMotion: false, coach: true, coachDismissed: false }); const normalPx = sub ? parseFloat(getComputedStyle(sub).fontSize) : 0; const xl = k.setPrefs({ textScale: 'xl' }); const hc = k.setPrefs({ highContrast: true }); const hcBg = sub ? getComputedStyle(sub).backgroundColor : ''; const rm = k.setPrefs({ reduceMotion: true }); const td = sub ? getComputedStyle(sub).transitionDuration : ''; const beforeTip = k.status().coach.text; const afterTip = k.nextTip(); const storedRaw = localStorage.getItem('komal-apex-prefs-v1'); let stored = null; try { stored = JSON.parse(storedRaw); } catch (_) {} let inBackup = false; try { const b = JSON.parse(khd.exportBackup()); inBackup = Object.keys(b.entries || {}).indexOf('komal-apex-prefs-v1') >= 0; } catch (_) {} const closed = k.close(); const after = k.status(); const tipCount = after.tipCount; const openAfter = after.open; const prefKey = after.prefKey; k.resetPrefs(); return { version: k.version, opened: !!(opened && opened.open), text, normalPx, xlPx: xl && xl.applied && xl.applied.subFontPx, hcClass: !!(hc && hc.applied && hc.applied.highContrast), hcBg, rmClass: !!(rm && rm.applied && rm.applied.reduceMotion), td, tipChanged: beforeTip !== afterTip, stored, inBackup, closedOpen: closed && closed.open, openAfter, prefKey, tipCount }; })()", true, 30000);
+    const aOk = !!(aRun && aRun.version === '2.3.0' && aRun.opened && /Comfort & Coach/i.test(aRun.text) && /Readability/i.test(aRun.text) && /Field Coach/i.test(aRun.text) && aRun.normalPx > 0 && aRun.xlPx > aRun.normalPx * 1.3 && aRun.hcClass && aRun.hcBg && !/rgba\(0, 0, 0, 0\)/.test(aRun.hcBg) && aRun.rmClass && parseFloat(aRun.td) < 0.01 && aRun.tipChanged && aRun.stored && aRun.stored.textScale === 'xl' && aRun.stored.highContrast === true && aRun.stored.reduceMotion === true && aRun.inBackup && aRun.closedOpen === false && aRun.openAfter === false && aRun.prefKey === 'komal-apex-prefs-v1' && aRun.tipCount === 4);
+    rec(13, 'Definitive 2.3.0 Apex Comfort & Coach layer works offline in Android WebView (readability, reduced motion, coach tips, prefs in profile backup)', aOk ? 'PASS' : 'FAIL', JSON.stringify(Object.assign({}, aRun, { text: aRun ? aRun.text.slice(0, 160) : '' })));
+  } catch (e) {
+    rec(13, 'Definitive 2.3.0 Apex layer Android WebView verification', 'FAIL', 'error: ' + String(e).slice(0, 400));
+  }
+
   // ---------- T9 + T10: network, errors, process health, logcat ----------
   console.log('stage=11 T9/T10 network/errors/logcat at ' + new Date().toISOString());
   ensureAdb(30000);

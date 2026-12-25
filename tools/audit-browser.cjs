@@ -795,6 +795,83 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.waitForTimeout(200);
     const bgOk = !!(bgState.mode === 'pause' && bgState.savePresent && bgState.vault.valid && bgState.vault.count >= 1 && bgState.lifecycle.backgrounds >= 1 && bgState.lifecycle.lastBackgroundAt > 0 && !bgState.anyKeyHeld && fgState.foregrounds >= 1 && fgState.lastForegroundAt >= fgState.lastBackgroundAt);
     rec(12, 'Background prepare saves run, pauses gameplay, clears held input; foreground hook resumes cleanly', bgOk ? 'PASS' : 'FAIL', JSON.stringify({ bgState, fgState }));
+
+    // ---------- T13: Definitive 2.3.0 Apex Comfort & Coach layer ----------
+    try {
+      const a0 = await page.evaluate(() => (window.__KHA ? { version: window.__KHA.version, status: window.__KHA.status() } : null));
+      const aOpen = await page.evaluate(() => {
+        const k = window.__KHA;
+        const sub = document.getElementById('sub');
+        k.setPrefs({ textScale: 'normal', highContrast: false, reduceMotion: false, coach: true, coachDismissed: false });
+        const normalPx = sub ? parseFloat(getComputedStyle(sub).fontSize) : 0;
+        const opened = k.open();
+        const panel = document.getElementById('khaPanel');
+        const text = panel ? panel.innerText : '';
+        const xl = k.setPrefs({ textScale: 'xl' });
+        const hc = k.setPrefs({ highContrast: true });
+        const hcStyle = sub ? getComputedStyle(sub) : null;
+        const rm = k.setPrefs({ reduceMotion: true });
+        const td = sub ? getComputedStyle(sub).transitionDuration : '';
+        const beforeTip = k.status().coach.text;
+        const afterTip = k.nextTip();
+        const storedRaw = localStorage.getItem('komal-apex-prefs-v1');
+        let storedParsed = null;
+        try { storedParsed = JSON.parse(storedRaw); } catch (_) {}
+        let inBackup = false;
+        try {
+          const b = JSON.parse(window.__KHD.exportBackup());
+          inBackup = Object.keys(b.entries || {}).indexOf('komal-apex-prefs-v1') >= 0;
+        } catch (_) {}
+        const closed = k.close();
+        const afterClose = k.status();
+        return {
+          version: k.version, opened: opened && opened.open, text,
+          normalPx, xlPx: xl && xl.applied && xl.applied.subFontPx,
+          hcClass: !!(hc && hc.applied && hc.applied.highContrast),
+          hcBg: hcStyle ? hcStyle.backgroundColor : '',
+          rmClass: !!(rm && rm.applied && rm.applied.reduceMotion),
+          transitionDuration: td, beforeTip, afterTip, tipChanged: beforeTip !== afterTip,
+          storedParsed, inBackup, closedOpen: closed && closed.open,
+          openAfter: afterClose.open, tipCount: afterClose.tipCount, prefKey: afterClose.prefKey
+        };
+      });
+      const modeBeforeCoach = await page.evaluate(() => window.__G && window.__G.mode);
+      if (modeBeforeCoach === 'pause') {
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(450);
+      }
+      await page.evaluate(() => window.__KHA.resetPrefs());
+      await page.waitForTimeout(500);
+      const aCoach = await page.evaluate(() => {
+        const k = window.__KHA;
+        const box = document.getElementById('khaCoach');
+        const st = k.status();
+        return { mode: window.__G && window.__G.mode, visible: st.coach.visible, text: st.coach.text,
+          display: box ? getComputedStyle(box).display : '', pointerEvents: box ? getComputedStyle(box).pointerEvents : '',
+          prefs: st.prefs };
+      });
+      if (aCoach.mode === 'play') { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
+      const aLauncher = await page.evaluate(() => {
+        const btn = document.getElementById('khaBtn');
+        return { mode: window.__G && window.__G.mode, display: btn ? getComputedStyle(btn).display : '', text: btn ? btn.textContent : '' };
+      });
+      const aOk = !!(a0 && a0.version === '2.3.0' && a0.status && a0.status.prefKey === 'komal-apex-prefs-v1' && a0.status.tipCount === 4 &&
+        aOpen && aOpen.opened && /Comfort & Coach/i.test(aOpen.text) && /Readability/i.test(aOpen.text) && /Field Coach/i.test(aOpen.text) &&
+        /High-contrast text/i.test(aOpen.text) && /Reduce UI motion/i.test(aOpen.text) &&
+        aOpen.normalPx > 0 && aOpen.xlPx > aOpen.normalPx * 1.3 &&
+        aOpen.hcClass && aOpen.hcBg && !/rgba\(0, 0, 0, 0\)/.test(aOpen.hcBg) &&
+        aOpen.rmClass && parseFloat(aOpen.transitionDuration) < 0.01 &&
+        aOpen.tipChanged && aOpen.storedParsed && aOpen.storedParsed.textScale === 'xl' && aOpen.storedParsed.highContrast === true && aOpen.storedParsed.reduceMotion === true &&
+        aOpen.inBackup && aOpen.closedOpen === false && aOpen.openAfter === false &&
+        aCoach && aCoach.mode === 'play' && aCoach.visible && aCoach.text.length > 20 && aCoach.display !== 'none' && aCoach.pointerEvents === 'none' &&
+        aLauncher && aLauncher.mode === 'pause' && aLauncher.display !== 'none' && /Comfort & Coach/i.test(aLauncher.text || ''));
+      rec(13, 'Definitive 2.3.0 Apex layer: text scaling, high contrast, reduced motion, live Field Coach, persisted prefs in profile backup and pause launcher work offline', aOk ? 'PASS' : 'FAIL', JSON.stringify({ a0, aOpen: Object.assign({}, aOpen, { text: undefined }), aCoach, aLauncher }));
+      await page.evaluate(() => { const k = window.__KHA; if (k) { k.close(); k.resetPrefs(); } }).catch(() => {});
+      await page.waitForTimeout(150);
+      if (await page.evaluate(() => window.__G && window.__G.mode) === 'pause') { await page.keyboard.press('Escape'); await page.waitForTimeout(350); }
+    } catch (e) {
+      rec(13, 'Definitive 2.3.0 Apex layer verification', 'FAIL', 'error: ' + String(e).slice(0, 300));
+    }
   } catch (e) {
     rec(12, 'Definitive Edition 2.0 layer verification', 'FAIL', 'error: ' + String(e).slice(0, 300));
   }

@@ -1444,6 +1444,109 @@ async function main() {
     rec(15, 'Definitive 2.5.0 Cinematic Director Android WebView verification', 'FAIL', 'error: ' + String(e).slice(0, 400));
   }
 
+  // ---------- T16: Definitive 2.6.0 Director's Cut in Android WebView ----------
+  console.log('stage=10b T16 Director Cut at ' + new Date().toISOString());
+  try {
+    let pre16Mode = await cdp.evaluate("(() => window.__G ? window.__G.mode : null)()", true, 30000).catch(() => null);
+    if (pre16Mode !== 'play') {
+      await tap('#pRes').catch(() => {});
+      await sleep(250);
+      pre16Mode = await cdp.evaluate("(() => window.__G ? window.__G.mode : null)()", true, 30000).catch(() => null);
+      if (pre16Mode !== 'play') { await adb(['shell', 'input', 'keyevent', '4'], { allowFail: true }); await sleep(250); }
+    }
+    const dRun = await cdp.evaluate(`(async () => {
+      const k = window.__KHL, g = window.__G, d = window.__KHD, m = g && g.mon;
+      if (!k || !g || !d || !m) return { err: 'missing-layer-or-game' };
+      const mode0 = g.mode;
+      if (mode0 !== 'play') return { mode0 };
+      const save = { m: g.m, day: g.day, state: m.state,
+        target: m.target ? { x: m.target.x, z: m.target.z } : null,
+        mpos: m.pos ? { x: m.pos.x, z: m.pos.z } : null,
+        inv: Object.assign({}, g.inv || {}), stats: Object.assign({}, g.stats || {}),
+        hp: g.p ? g.p.hp : null, batt: g.p ? g.p.batt : null };
+      const sentinel = 'aakhri-saans-endings-audit';
+      const oldSentinel = localStorage.getItem(sentinel);
+      const out = {};
+      try {
+        out.version = k.version;
+        out.btn = !!(document.getElementById('khlBtn') && document.getElementById('khlPBtn'));
+        const opened = k.open();
+        const panel = document.getElementById('khlPanel');
+        out.panelVisible = !!(panel && panel.classList.contains('on'));
+        out.panelText = panel ? panel.innerText.slice(0, 260) : '';
+        k.close();
+        out.guides = [];
+        for (let n = 1; n <= 6; n++) {
+          g.m = n; if (typeof g.day === 'number') g.day = Math.min(5, n);
+          k.refresh();
+          const st = k.status(), gd = k.missionGuide(n);
+          out.guides.push({ n, name: gd.name, hint: gd.hint, mission: st.mission, day: st.day, obj: st.objective.objective });
+        }
+        g.m = 3; if (typeof g.day === 'number') g.day = 2;
+        k.open();
+        const p3 = k.status();
+        out.panel3 = { hasGuide: /Restoring the Generator/.test(p3.panelText), hasVitals: /Vitals:/.test(p3.panelText), hasGrade: /Run Grade:/.test(p3.panelText) };
+        k.close();
+        const states = ['idle', 'patrol', 'suspicious', 'investigate', 'search', 'hunt', 'chase', 'attack', 'stun', 'scripted'];
+        out.coaches = states.map((s) => { m.state = s; k.refresh(); const co = k.status().coach; return { s, state: co.state, threat: !!co.threat, textLen: co.text.length }; });
+        out.journeyBefore = d.journey ? d.journey() : null;
+        localStorage.setItem(sentinel, JSON.stringify({ good: true, secret: true }));
+        out.journeyAfter = d.journey ? d.journey() : null;
+        m.state = 'chase';
+        if (g.p) { g.p.hp = 27; g.p.batt = 0.18; }
+        if (g.inv) Object.assign(g.inv, { med: 2, bat: 1, fuse: 3 });
+        if (g.stats) g.stats.deaths = 2;
+        k.setPrefs({ tracker: true, vitals: true, coach: true, grade: true });
+        const st3 = k.refresh();
+        out.hud = { on: st3.hud.on, text: st3.hud.text.slice(0, 600), mission: st3.mission, day: st3.day, hp: st3.vitals.hp, torch: st3.vitals.torch, coach: st3.coach.state, threat: st3.coach.threat, grade: st3.grade, best: st3.best };
+        const t0 = performance.now(), tick0 = st3.ticks, time0 = Number(g.time) || 0;
+        let frames = 0;
+        await new Promise((resolve) => {
+          function step() { frames++; if (performance.now() - t0 < 1100) requestAnimationFrame(step); else resolve(); }
+          requestAnimationFrame(step);
+        });
+        const st4 = k.refresh();
+        out.perf = { elapsedMs: Math.round(performance.now() - t0), frames, ticksDelta: st4.ticks - tick0, gameTimeDelta: +(Number((Number(g.time) || 0) - time0).toFixed(3)), errors: st4.errors };
+        k.setPrefs({ tracker: false, vitals: false, coach: false, grade: false });
+        const stOff = k.status();
+        out.off = { hudOn: stOff.hud.on, bodyOff: stOff.hud.hidden, vitalsOff: stOff.hud.vitalsOff, coachOff: stOff.hud.coachOff };
+      } finally {
+        g.m = save.m; if (typeof g.day === 'number') g.day = save.day;
+        m.state = save.state;
+        if (save.target && m.target) { m.target.x = save.target.x; m.target.z = save.target.z; }
+        if (save.mpos && m.pos) { m.pos.x = save.mpos.x; m.pos.z = save.mpos.z; }
+        if (g.inv) { Object.keys(g.inv).forEach((x) => delete g.inv[x]); Object.assign(g.inv, save.inv); }
+        if (g.stats) { Object.keys(g.stats).forEach((x) => delete g.stats[x]); Object.assign(g.stats, save.stats); }
+        if (g.p) { if (save.hp !== null) g.p.hp = save.hp; if (save.batt !== null) g.p.batt = save.batt; }
+        try { if (oldSentinel === null) localStorage.removeItem(sentinel); else localStorage.setItem(sentinel, oldSentinel); } catch (_) {}
+        k.resetPrefs(); k.close(); k.refresh();
+      }
+      return out;
+    })()`, true, 45000);
+    const ch = (s) => ((dRun && dRun.coaches) || []).find((x) => x.s === s) || {};
+    const names = new Set(((dRun && dRun.guides) || []).map((x) => x.name));
+    const d16Ok = !!(dRun && !dRun.err && dRun.mode0 === 'play' && dRun.version === '2.6.0' && dRun.btn &&
+      dRun.panelVisible === true && /Director/.test(dRun.panelText || '') &&
+      dRun.guides && dRun.guides.length === 6 && names.size === 6 &&
+      dRun.guides.every((x, i) => x && x.name && x.hint && x.hint.length > 20 && x.mission === i + 1 && x.obj && x.obj.length > 5) &&
+      dRun.panel3 && dRun.panel3.hasGuide && dRun.panel3.hasVitals && dRun.panel3.hasGrade &&
+      dRun.coaches && dRun.coaches.length === 10 && dRun.coaches.every((x) => x.textLen > 15) &&
+      ch('idle').state === 'patrol' && ch('idle').threat === false &&
+      ch('suspicious').state === 'suspicious' && ch('suspicious').threat === false &&
+      ch('chase').state === 'chase' && ch('chase').threat === true &&
+      ch('stun').state === 'stun' && ch('stun').threat === false &&
+      ch('scripted').state === 'scripted' && ch('scripted').threat === true &&
+      dRun.journeyAfter && dRun.journeyAfter.endingCount >= 2 &&
+      dRun.hud && dRun.hud.on === true && /Mission 3/i.test(dRun.hud.text) && /HP 27/.test(dRun.hud.text) && /Torch 18%/.test(dRun.hud.text) &&
+      dRun.hud.coach === 'chase' && dRun.hud.threat === true && dRun.hud.grade && dRun.hud.grade.score > 0 && dRun.hud.best && dRun.hud.best.score > 0 &&
+      dRun.perf && dRun.perf.elapsedMs >= 800 && dRun.perf.frames >= 2 && dRun.perf.ticksDelta >= 2 && dRun.perf.gameTimeDelta > 0.05 && dRun.perf.errors === 0 &&
+      dRun.off && dRun.off.hudOn === false && dRun.off.bodyOff === true && dRun.off.vitalsOff === true && dRun.off.coachOff === true);
+    rec(16, 'Definitive 2.6.0 Director\'s Cut works offline in Android WebView (HUD, six-mission guide, ten AI coach states, endings seal, Run Grade, 1s performance)', d16Ok ? 'PASS' : 'FAIL',
+      JSON.stringify(dRun ? Object.assign({}, dRun, { panelText: (dRun.panelText || '').slice(0, 160), hud: dRun.hud ? Object.assign({}, dRun.hud, { text: (dRun.hud.text || '').slice(0, 180) }) : null }) : dRun));
+  } catch (e) {
+    rec(16, 'Definitive 2.6.0 Director\'s Cut Android WebView verification', 'FAIL', 'error: ' + String(e).slice(0, 400));
+  }
+
   // ---------- T9 + T10: network, errors, process health, logcat ----------
   console.log('stage=11 T9/T10 network/errors/logcat at ' + new Date().toISOString());
   ensureAdb(30000);

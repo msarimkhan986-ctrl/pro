@@ -68,7 +68,7 @@
     'body.khc-grade-off #khcGrade,body.khc-dust-off #khcDust,body.khc-pulse-off #khcPulse{display:none!important}',
     'body.kha-reduce-motion #khcPulse{animation:none!important}',
     'body.khc-panel-open #khcFx{opacity:0!important}',
-    '#khcPanel{position:fixed;inset:0;z-index:47;display:none;align-items:center;justify-content:center;padding:14px;',
+    '#khcPanel{position:fixed;inset:0;z-index:100060;display:none;align-items:center;justify-content:center;padding:14px;',
     '  background:rgba(5,3,2,.82);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}',
     '#khcPanel.on{display:flex}',
     '#khcPanel .khcCard{width:min(690px,calc(100vw - 26px));max-height:calc(100vh - 28px);overflow:auto;',
@@ -410,12 +410,19 @@
     if (S.refs.readout) S.refs.readout.textContent = lines.join('\n');
   }
 
+  function missionOf(g) {
+    var n = Number(g && g.day);
+    if (!n || !isFinite(n)) n = Number(g && g.m);
+    if (!n || !isFinite(n)) n = 1;
+    return clamp(Math.floor(n), 1, 5);
+  }
+
   function objectiveText(g) {
     var sub = $('sub'), obj = $('obj');
     var brief = sub && sub.textContent ? sub.textContent.trim() : '';
     var objective = obj && obj.textContent ? obj.textContent.trim() : '';
     if (!objective && brief) objective = '';
-    if (!brief) brief = g && g.day ? 'Mission ' + g.day : 'Explore Raunaq Mahal';
+    if (!brief) brief = 'Mission ' + missionOf(g) + ' — Explore Raunaq Mahal';
     return { brief: brief, objective: objective };
   }
 
@@ -444,7 +451,7 @@
     var refs = S.refs;
     if (!refs || !refs.mission) return;
     var p = (g && g.p) || {};
-    var mission = clamp(Math.floor(Number(g && g.day) || 1), 1, 5);
+    var mission = missionOf(g);
     var txt = objectiveText(g);
     var mode = g && g.mode ? g.mode : 'menu';
     var ai = (g && g.mon && g.mon.state) || '';
@@ -646,7 +653,7 @@
         dustOff: !!(document.body && document.body.classList.contains('khc-dust-off'))
       },
       guide: {
-        mission: g ? clamp(Math.floor(Number(g.day) || 1), 1, 5) : 1,
+        mission: missionOf(g),
         brief: txt.brief,
         objective: txt.objective,
         hp: typeof p.hp === 'number' ? Math.round(p.hp) : null,

@@ -27,7 +27,7 @@ No original game source, backup file or existing feature was removed. The Direct
 |---|---:|---|
 | `Komal-5.6.html` (working source) | 3,658,293 bytes | `8bb477acc36b1e0e75b1b3016832026467697aaf21d6c86532e16037ddcb6f5e` |
 | `android-app/app/src/main/assets/Komal-5.6.html` (APK asset) | 3,658,293 bytes | `8bb477acc36b1e0e75b1b3016832026467697aaf21d6c86532e16037ddcb6f5e` |
-| `backups/komal-horror-5.6-source/Komal-5.6.html` (original backup) | unchanged | `3017b12e07364ec165a27526224970b17fe70cf789ea9c196f9a6cdd01d53c...` *(verified prefix in CI; full value below)* |
+| `backups/komal-horror-5.6-source/Komal-5.6.html` (original backup) | unchanged | `3017b12e07364ec165a27526224970b17fe70cf789ea9c196f9a6cdd01d634de` |
 | Release APK `Komal-Horror-5.6-debug.apk` | 3,684,950 bytes | `576150cb40b9ceea54b3c26230818c267168daa20eea3a31ddc95b5cff52cfb7` |
 | `ANDROID_EMULATOR_AUDIT.txt` | 33,074 bytes | `7b86078256a8539cd8977ffcb73bb870402ad7a471181636aa9de01682d31e09` |
 

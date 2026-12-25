@@ -1087,6 +1087,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ]);
   console.log('\nAUDIT_JSON=' + JSON.stringify({ results, modesSeen }));
   const failedCount = results.filter((r) => r.status === 'FAIL').length;
+  if (failedCount) {
+    for (const fail of results.filter((r) => r.status === 'FAIL')) {
+      console.log(`FAIL_CHECK T${fail.id}: ${fail.name} :: ${String(fail.detail || '').slice(0, 450)}`);
+    }
+  }
   console.log(failedCount ? `\nAUDIT RESULT: FAIL (${failedCount} failing checks)` : '\nAUDIT RESULT: ALL PASSED');
   process.exit(failedCount ? 1 : 0);
 })().catch((e) => { console.error('FATAL', e); process.exit(1); });

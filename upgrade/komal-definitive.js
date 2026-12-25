@@ -1,9 +1,10 @@
-/* KOMAL HORROR 5.6 — Definitive Edition 2.1.0 offline layer (2026)
+/* KOMAL HORROR 5.6 — Definitive Edition 2.2.0 offline layer (2026)
  * Standalone, dependency-free, rollback-safe add-on for the existing game:
  *   - Standard gamepad support with on-screen status and sensitivity control
- *   - Field Journal overlay with live run summary and full control reference
+ *   - Field Journal overlay with live run summary, Campaign Journey & Mastery and full controls
  *   - Offline save-vault with integrity checksum, automatic snapshots and restore
- *   - Portable checksum-validated save backup export/import
+ *   - Portable checksum-validated full-profile backup export/import (saves, progress,
+ *     endings, Game IDs, achievements and settings); reads legacy v1 save backups
  *   - Optional live FPS readout
  * It only adds UI/input helpers around window.__G; it never rewrites original game code.
  */
@@ -11,12 +12,20 @@
   'use strict';
   if (window.__KHD && window.__KHD.version) return;
 
-  var VERSION = '2.1.0';
+  var VERSION = '2.2.0';
   var PREF_KEY = 'komal-definitive-prefs-v1';
   var VAULT_KEY = 'komal-definitive-vault-v1';
   var VAULT_LIMIT = 3;
   var SENS_OPTIONS = [0.6, 0.8, 1, 1.2, 1.5, 2];
   var SAVE_PREFIX = 'aakhri-saans-save-';
+  var EXACT_PROFILE_KEYS = {
+    'aakhri-saans-ids': true,
+    'aakhri-saans-opts-1': true,
+    'komal-definitive-prefs-v1': true,
+    'komal-upgrade-prefs-v1': true
+  };
+  var PROFILE_KEY_LIMIT = 96;
+  var PROFILE_SIZE_LIMIT = 1200000;
 
   var S = {
     open: false,
@@ -71,6 +80,26 @@
     return !!v && typeof v === 'object' && !Array.isArray(v);
   }
 
+  function isSaveKey(k) {
+    return typeof k === 'string' && k.indexOf(SAVE_PREFIX) === 0;
+  }
+
+  function isProfileKey(k) {
+    if (typeof k !== 'string') return false;
+    if (isSaveKey(k) || EXACT_PROFILE_KEYS[k]) return true;
+    return /^aakhri-saans-(?:prog|endings)(?:-.+)?$/.test(k);
+  }
+
+  function validProfileValue(k, v) {
+    if (typeof v !== 'string' || !v.length || v.length > 400000) return false;
+    var obj;
+    try { obj = JSON.parse(v); } catch (_) { return false; }
+    if (k === 'aakhri-saans-ids') {
+      return Array.isArray(obj) && obj.length <= 64;
+    }
+    return isPlainObject(obj);
+  }
+
   function validSaveEntries(entries) {
     if (!isPlainObject(entries)) return false;
     var keys = Object.keys(entries);
@@ -78,15 +107,24 @@
     for (var i = 0; i < keys.length; i++) {
       var k = keys[i];
       var v = entries[k];
-      if (k.indexOf(SAVE_PREFIX) !== 0 || typeof v !== 'string') return false;
-      try {
-        var obj = JSON.parse(v);
-        if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false;
-      } catch (_) {
-        return false;
-      }
+      if (!isSaveKey(k) || !validProfileValue(k, v)) return false;
     }
-    return keys.length > 0;
+    return true;
+  }
+
+  function validProfileEntries(entries) {
+    if (!isPlainObject(entries)) return false;
+    var keys = Object.keys(entries);
+    if (!keys.length || keys.length > PROFILE_KEY_LIMIT) return false;
+    var total = 0;
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      var v = entries[k];
+      if (!isProfileKey(k) || !validProfileValue(k, v)) return false;
+      total += k.length + v.length;
+      if (total > PROFILE_SIZE_LIMIT) return false;
+    }
+    return true;
   }
 
   function validEntry(e) {
@@ -165,8 +203,35 @@
     return { ok: true, at: top.at, keys: Object.keys(top.entries).length };
   }
 
+  function readProfileEntries() {
+    var out = {};
+    var any = false;
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (!k || !isProfileKey(k)) continue;
+        var v = localStorage.getItem(k);
+        if (validProfileValue(k, v)) {
+          out[k] = v;
+          any = true;
+        }
+      }
+    } catch (_) {}
+    if (!any || !validProfileEntries(out)) return null;
+    return out;
+  }
+
+  function countKeys(entries, saveOnly) {
+    var n = 0;
+    var ks = Object.keys(entries || {});
+    for (var i = 0; i < ks.length; i++) {
+      if (!saveOnly || isSaveKey(ks[i])) n++;
+    }
+    return n;
+  }
+
   function exportableEntries() {
-    var entries = readSaveEntries();
+    var entries = readProfileEntries();
     if (entries) return entries;
     if (!S.vault) S.vault = loadVault();
     for (var i = 0; i < S.vault.length; i++) {
@@ -178,11 +243,15 @@
   function buildBackup() {
     var entries = exportableEntries();
     if (!entries) return null;
+    var saveKeys = countKeys(entries, true);
+    var allKeys = Object.keys(entries).length;
     return {
       format: 'komal-save-vault',
-      version: 1,
+      version: 2,
       exportedAt: Date.now(),
-      keys: Object.keys(entries).length,
+      keys: allKeys,
+      saveKeys: saveKeys,
+      profileKeys: allKeys - saveKeys,
       sum: fnv(JSON.stringify(entries)),
       entries: entries
     };
@@ -203,55 +272,77 @@
     if (typeof raw !== 'string') return { ok: false, reason: 'missing' };
     var text = raw.trim();
     if (!text) return { ok: false, reason: 'missing' };
-    if (text.length > 1200000) return { ok: false, reason: 'size' };
+    if (text.length > 1400000) return { ok: false, reason: 'size' };
     var obj;
     try { obj = JSON.parse(text); } catch (_) { return { ok: false, reason: 'json' }; }
-    if (!isPlainObject(obj) || obj.format !== 'komal-save-vault' || obj.version !== 1) {
+    if (!isPlainObject(obj) || obj.format !== 'komal-save-vault' || (obj.version !== 1 && obj.version !== 2)) {
       return { ok: false, reason: 'format' };
     }
-    if (!validSaveEntries(obj.entries)) return { ok: false, reason: 'entries' };
+    if (obj.version === 1) {
+      if (!validSaveEntries(obj.entries)) return { ok: false, reason: 'entries' };
+    } else if (!validProfileEntries(obj.entries)) {
+      return { ok: false, reason: 'entries' };
+    }
     var payload = JSON.stringify(obj.entries);
     if (typeof obj.sum !== 'string' || fnv(payload) !== obj.sum) {
       return { ok: false, reason: 'checksum' };
     }
-    return { ok: true, entries: obj.entries, sum: obj.sum, keys: Object.keys(obj.entries).length };
+    var saveKeys = countKeys(obj.entries, true);
+    return {
+      ok: true,
+      version: obj.version,
+      entries: obj.entries,
+      sum: obj.sum,
+      keys: Object.keys(obj.entries).length,
+      saveKeys: saveKeys,
+      profileKeys: Object.keys(obj.entries).length - saveKeys
+    };
+  }
+
+  function removeProfileKeys() {
+    var remove = [];
+    for (var i = 0; i < localStorage.length; i++) {
+      var k = localStorage.key(i);
+      if (k && isProfileKey(k)) remove.push(k);
+    }
+    for (var r = 0; r < remove.length; r++) localStorage.removeItem(remove[r]);
+  }
+
+  function writeEntries(entries) {
+    var ks = Object.keys(entries);
+    for (var n = 0; n < ks.length; n++) localStorage.setItem(ks[n], entries[ks[n]]);
   }
 
   function importBackup(raw) {
     var parsed = parseBackup(raw);
     if (!parsed.ok) return parsed;
-    var previous = readSaveEntries();
-    if (previous) snapshotNow(true);
+    var previousSaves = readSaveEntries();
+    var previousAll = readProfileEntries() || previousSaves;
+    if (previousSaves) snapshotNow(true);
     try {
-      var remove = [];
-      for (var i = 0; i < localStorage.length; i++) {
-        var k = localStorage.key(i);
-        if (k && k.indexOf(SAVE_PREFIX) === 0) remove.push(k);
-      }
-      for (var r = 0; r < remove.length; r++) localStorage.removeItem(remove[r]);
-      var ks = Object.keys(parsed.entries);
-      for (var n = 0; n < ks.length; n++) localStorage.setItem(ks[n], parsed.entries[ks[n]]);
+      removeProfileKeys();
+      writeEntries(parsed.entries);
     } catch (_) {
       try {
-        var bad = [];
-        for (var j = 0; j < localStorage.length; j++) {
-          var bk = localStorage.key(j);
-          if (bk && bk.indexOf(SAVE_PREFIX) === 0) bad.push(bk);
-        }
-        for (var b = 0; b < bad.length; b++) localStorage.removeItem(bad[b]);
-        if (previous) {
-          var pks = Object.keys(previous);
-          for (var p = 0; p < pks.length; p++) localStorage.setItem(pks[p], previous[pks[p]]);
-        }
+        removeProfileKeys();
+        if (previousAll) writeEntries(previousAll);
       } catch (_) {}
       return { ok: false, reason: 'storage' };
     }
     S.exportText = '';
-    snapshotNow(true);
+    if (parsed.saveKeys > 0) snapshotNow(true);
     var cont = document.getElementById('bCont');
-    if (cont && cont.disabled) cont.disabled = false;
+    if (cont && parsed.saveKeys > 0) cont.disabled = false;
     renderVault();
-    return { ok: true, keys: parsed.keys, sum: parsed.sum };
+    renderJourney();
+    return {
+      ok: true,
+      version: parsed.version,
+      keys: parsed.keys,
+      saveKeys: parsed.saveKeys,
+      profileKeys: parsed.profileKeys,
+      sum: parsed.sum
+    };
   }
 
   function keyName(code) {

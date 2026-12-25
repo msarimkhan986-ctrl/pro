@@ -957,6 +957,108 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     rec(14, 'Definitive 2.4.0 Tactical layer verification', 'FAIL', 'error: ' + String(e).slice(0, 350));
   }
 
+  // ---------- T15: Definitive 2.5.0 Cinematic Director & Field Guide ----------
+  try {
+    const c0 = await page.evaluate(() => (window.__KHC ? { version: window.__KHC.version, status: window.__KHC.status(), hasTactical: !!window.__KHT } : null));
+    const cRun = await page.evaluate(() => {
+      const k = window.__KHC, g = window.__G;
+      if (!k || !g) return null;
+      const mode0 = g.mode;
+      if (mode0 !== 'play') return { mode0 };
+      const p = g.p || {}, pp = p.pos || p, m = g.mon || {};
+      const saved = {
+        state: m.state,
+        target: m.target ? { x: m.target.x, z: m.target.z } : null,
+        pos: m.pos && typeof m.pos.x === 'number' ? { x: m.pos.x, z: m.pos.z } : null,
+        mesh: m.mesh && m.mesh.position ? { x: m.mesh.position.x, z: m.mesh.position.z } : null,
+        keys: Object.assign({}, g.keys || {})
+      };
+      function setP(o, x, z) { if (o && typeof o.x === 'number') { o.x = x; o.z = z; } }
+      try {
+        const base = k.status().renderer.baseRatio;
+        const low = k.setPrefs({ quality: 'low', adaptive: false, dust: true, grade: true, pulse: true, letterbox: true, fieldGuide: true });
+        const lowPr = low.renderer.pixelRatio;
+        const ultra = k.setQuality('ultra');
+        const ultraPr = ultra.renderer.pixelRatio;
+        k.setQuality('high');
+        const x = (Number(pp.x) || 0) + 5, z = (Number(pp.z) || 0) + 1;
+        m.state = 'chase';
+        setP(m.pos, x, z);
+        if (m.mesh && m.mesh.position) setP(m.mesh.position, x, z);
+        if (m.target) setP(m.target, x, z); else m.target = { x, z };
+        const st = k.refresh();
+        const dustCanvas = document.getElementById('khcDust');
+        let dustLit = 0;
+        if (dustCanvas) {
+          try {
+            const ctx = dustCanvas.getContext('2d');
+            if (ctx && dustCanvas.width > 0 && dustCanvas.height > 0) {
+              const data = ctx.getImageData(0, 0, dustCanvas.width, dustCanvas.height).data;
+              for (let i = 3; i < data.length; i += 4 * 53) { if (data[i] > 0) dustLit++; }
+            }
+          } catch (_) {}
+        }
+        const opened = k.open();
+        const panel = document.getElementById('khcPanel');
+        const panelText = panel ? panel.innerText : '';
+        const readoutText = document.getElementById('khcReadout') ? document.getElementById('khcReadout').innerText : '';
+        const statsText = document.getElementById('khcStats') ? document.getElementById('khcStats').innerText : '';
+        const guideText = document.getElementById('khcGuideWrap') ? document.getElementById('khcGuideWrap').innerText : '';
+        const classOpen = panel ? panel.classList.contains('on') : false;
+        let stored = null;
+        try { stored = JSON.parse(localStorage.getItem('komal-cinematic-prefs-v1') || 'null'); } catch (_) {}
+        let inBackup = false;
+        try {
+          const b = JSON.parse(window.__KHD.exportBackup());
+          inBackup = Object.keys(b.entries || {}).indexOf('komal-cinematic-prefs-v1') >= 0;
+        } catch (_) {}
+        k.close();
+        const closedOpen = k.status().panelOpen;
+        const off = k.setPrefs({ dust: false, grade: false, pulse: false, letterbox: false, fieldGuide: false });
+        const fx = document.getElementById('khcFx');
+        const fxOff = !fx || (!fx.classList.contains('on') && !fx.classList.contains('letterbox'));
+        return {
+          version: k.version, mode0, base, lowPr, ultraPr, st, dustLit, classOpen,
+          opened: !!(opened && opened.panelOpen), closedOpen, panelText, readoutText, statsText, guideText,
+          guide: opened && opened.guide ? opened.guide : null, stored, inBackup, off, fxOff, hasTactical: !!window.__KHT
+        };
+      } finally {
+        try {
+          k.close();
+          if (g.keys) Object.keys(g.keys).forEach((key) => { g.keys[key] = saved.keys[key] || 0; });
+          m.state = saved.state;
+          if (saved.target) { if (!m.target) m.target = {}; m.target.x = saved.target.x; m.target.z = saved.target.z; }
+          if (saved.pos && m.pos) { m.pos.x = saved.pos.x; m.pos.z = saved.pos.z; }
+          if (saved.mesh && m.mesh && m.mesh.position) { m.mesh.position.x = saved.mesh.x; m.mesh.position.z = saved.mesh.z; }
+          k.resetPrefs();
+          k.refresh();
+        } catch (_) {}
+      }
+    });
+    const tOk = !!(c0 && c0.version === '2.5.0' && c0.hasTactical && c0.status && c0.status.prefKey === 'komal-cinematic-prefs-v1' &&
+      cRun && cRun.mode0 === 'play' && cRun.opened === true && cRun.closedOpen === false &&
+      Number.isFinite(cRun.base) && cRun.base > 0 && cRun.lowPr > 0 && cRun.ultraPr > cRun.lowPr + 0.2 &&
+      Math.abs(cRun.lowPr - cRun.base * 0.62) < 0.04 &&
+      cRun.st && cRun.st.renderer && Math.abs(cRun.st.renderer.pixelRatio - cRun.base) < 0.04 &&
+      cRun.st.visuals.overlayOn === true && cRun.st.visuals.letterbox === true && cRun.st.visuals.dustDrawn === true &&
+      cRun.dustLit > 0 && /hunt/.test(cRun.st.visuals.pulse || '') &&
+      /Cinematic Director/i.test(cRun.panelText) && /Field Guide/i.test(cRun.panelText) &&
+      /Adaptive Quality/i.test(cRun.panelText) && /Atmospheric Dust/i.test(cRun.panelText) &&
+      /Letterbox Frame/i.test(cRun.panelText) && cRun.classOpen === true &&
+      /Renderer pixel ratio:/.test(cRun.readoutText) && /base/.test(cRun.readoutText) &&
+      /HP/.test(cRun.statsText) && /Torch/.test(cRun.statsText) &&
+      cRun.guide && cRun.guide.mission >= 1 && cRun.guide.mission <= 5 &&
+      cRun.guide.brief && cRun.guide.tip.length > 20 &&
+      cRun.stored && cRun.stored.letterbox === true && cRun.stored.quality === 'high' && cRun.stored.adaptive === false &&
+      cRun.inBackup && cRun.off && cRun.off.prefs.dust === false && cRun.off.prefs.letterbox === false &&
+      cRun.off.visuals.dustOff === true && cRun.off.visuals.gradeOff === true && cRun.fxOff === true);
+    rec(15, 'Definitive 2.5.0 Cinematic Director layer: render presets, adaptive guard, dust/grade/pulse/letterbox overlays, Field Guide, prefs in backup work offline', tOk ? 'PASS' : 'FAIL',
+      JSON.stringify({ c0, cRun: cRun ? Object.assign({}, cRun, { panelText: cRun.panelText.slice(0, 180), readoutText: cRun.readoutText.slice(0, 180), guideText: cRun.guideText.slice(0, 180) }) : null }));
+    await page.waitForTimeout(250);
+  } catch (e) {
+    rec(15, 'Definitive 2.5.0 Cinematic Director layer verification', 'FAIL', 'error: ' + String(e).slice(0, 350));
+  }
+
   // ---------- T9 + T10: network, errors, assets ----------
   const nonLocal = requests.filter((u) => !u.startsWith('file://') && !u.startsWith('data:') && !u.startsWith('blob:'));
   const localOnly = requests.filter((u) => u.startsWith('file://'));

@@ -7255,6 +7255,7 @@ three/build/three.module.js:
 
 </script>
 <!-- KOMAL-TACTICAL-END -->
+
 <!-- KOMAL-CINEMATIC-BEGIN -->
 <script id="komal-cinematic-layer">
 /*
@@ -7280,14 +7281,14 @@ three/build/three.module.js:
   var PREF_KEY = 'komal-cinematic-prefs-v1';
   var QUALITY_ORDER = ['low', 'balanced', 'high', 'ultra'];
   var QUALITY_SCALE = { low: 0.62, balanced: 0.82, high: 1.0, ultra: 1.2 };
-  var DUST_COUNT = { low: 38, balanced: 66, high: 98, ultra: 138 };
+  var DUST_COUNT = { low: 26, balanced: 44, high: 64, ultra: 92 };
   var QUALITY_LABEL = { low: 'Low', balanced: 'Balanced', high: 'High', ultra: 'Ultra' };
   var DEFAULTS = { quality: 'high', adaptive: true, dust: true, grade: true, pulse: true, letterbox: false, fieldGuide: true };
   var S = {
     g: null, open: false, errors: 0, lastErr: '', lastTick: 0, ticks: 0,
     baseRatio: 0, lastApplied: null, adaptLevel: 0, adaptDowns: 0, adaptUps: 0,
     fps: 0, frames: 0, windowStart: 0, windowFrames: 0, lastAdaptAt: 0, highWindows: 0,
-    dust: null, dustW: 1, dustH: 1, dustStatic: false, lastFrame: 0,
+    dust: null, dustW: 1, dustH: 1, dustStatic: false, lastFrame: 0, lastDust: 0,
     pulseClass: '', refs: {}, guideTimer: 0, startedAt: 0
   };
 
@@ -7316,9 +7317,9 @@ three/build/three.module.js:
     '#khcFx.on{opacity:1}',
     '#khcDust{position:absolute;inset:0;width:100%;height:100%;opacity:.72}',
     '#khcGrade{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 48%,rgba(0,0,0,0) 44%,rgba(3,3,4,.40) 100%),linear-gradient(180deg,rgba(39,25,15,.10),rgba(3,7,11,.16))}',
-    '#khcPulse{position:absolute;inset:0;opacity:0;transition:opacity .45s,box-shadow .45s}',
-    '#khcPulse.watch{opacity:1;box-shadow:inset 0 0 110px 20px rgba(196,136,48,.20)}',
-    '#khcPulse.hunt{opacity:1;box-shadow:inset 0 0 150px 44px rgba(196,38,19,.38);animation:khcPulse 1.45s ease-in-out infinite}',
+    '#khcPulse{position:absolute;inset:0;opacity:0;transition:opacity .45s;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 48%,rgba(196,38,19,.34) 100%)}',
+    '#khcPulse.watch{opacity:.8;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 52%,rgba(196,136,48,.24) 100%)}',
+    '#khcPulse.hunt{opacity:1;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 42%,rgba(196,38,19,.46) 100%);animation:khcPulse 1.45s ease-in-out infinite}',
     '@keyframes khcPulse{0%,100%{opacity:.58}50%{opacity:1}}',
     '#khcBars{position:absolute;inset:0;pointer-events:none}',
     '#khcBars i{position:absolute;left:0;right:0;height:0;background:#020202;transition:height .35s ease}',
@@ -7449,7 +7450,8 @@ three/build/three.module.js:
     if (!S.dust) return;
     var w = Math.max(1, window.innerWidth || 1);
     var h = Math.max(1, window.innerHeight || 1);
-    var dpr = Math.min(1.35, window.devicePixelRatio || 1);
+    var dpr = Math.min(1, window.devicePixelRatio || 1);
+    if (w > 900) dpr = Math.max(0.5, Math.min(dpr, 900 / w));
     S.dustW = w; S.dustH = h; S.dust.scale = dpr;
     S.dust.canvas.width = Math.max(1, Math.floor(w * dpr));
     S.dust.canvas.height = Math.max(1, Math.floor(h * dpr));
@@ -7462,9 +7464,11 @@ three/build/three.module.js:
     return QUALITY_ORDER[Math.max(0, sel - (prefs.adaptive ? S.adaptLevel : 0))];
   }
 
-  function drawDust(now, dt) {
+  function drawDust(now, dt, forceDraw) {
     if (!S.dust) initDust();
     if (!S.dust) return;
+    if (!forceDraw && now - (S.lastDust || 0) < 110) return;
+    S.lastDust = now;
     var ctx = S.dust.ctx;
     var w = S.dustW, h = S.dustH;
     if (!w || !h) return;
@@ -7612,6 +7616,8 @@ three/build/three.module.js:
     body.classList.toggle('khc-pulse-off', !prefs.pulse);
     body.classList.toggle('khc-guide-off', !prefs.fieldGuide);
     body.classList.toggle('khc-panel-open', !!S.open);
+    var g = S.g || window.__G;
+    if (g) updateOverlay(g);
   }
 
   function refreshRendererBase(g) {
@@ -7799,11 +7805,14 @@ three/build/three.module.js:
 
   function updateOverlay(g) {
     var fx = $('khcFx'), pulse = $('khcPulse');
-    var fxOn = modeAllowsFx(g) && !S.open;
+    var anyFx = !!(prefs.dust || prefs.grade || prefs.pulse || prefs.letterbox);
+    var fxOn = modeAllowsFx(g) && !S.open && anyFx;
     if (fx) {
       fx.classList.toggle('on', fxOn);
-      fx.classList.toggle('letterbox', !!(prefs.letterbox && g && g.mode === 'play' && !S.open));
+      fx.classList.toggle('letterbox', !!(prefs.letterbox && modeAllowsFx(g) && g && g.mode === 'play' && !S.open));
     }
+    if (pulse) pulse.style.display = prefs.pulse ? '' : 'none';
+    if (prefs.dust && fxOn) { var canvas = $('khcDust'); if (canvas) canvas.style.display = ''; }
     var cls = (g && g.mode === 'play' && prefs.pulse) ? dangerClass(g) : '';
     if (pulse && cls !== S.pulseClass) {
       pulse.className = cls;
@@ -7874,7 +7883,7 @@ three/build/three.module.js:
       adaptQuality(now, S.g || window.__G);
     }
     var g = S.g || window.__G;
-    if (!document.hidden && modeAllowsFx(g) && !S.open && prefs.dust) drawDust(now, dt);
+    if (!document.hidden && modeAllowsFx(g) && !S.open && prefs.dust) drawDust(now, dt, false);
   }
 
   function status() {
@@ -7937,7 +7946,13 @@ three/build/three.module.js:
     setPrefs: setPrefs,
     setQuality: setQuality,
     resetPrefs: resetPrefs,
-    refresh: function () { tick(); updateReadout(); renderGuide(); return status(); }
+    refresh: function () {
+      tick();
+      var g = S.g || window.__G;
+      var now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (!S.open && prefs.dust && modeAllowsFx(g)) drawDust(now, 0.016, true);
+      updateReadout(); renderGuide(); return status();
+    }
   };
 
   function init() {

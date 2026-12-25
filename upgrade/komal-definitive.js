@@ -629,6 +629,139 @@
     }
   }
 
+  function countOf(v) {
+    if (!v) return 0;
+    if (Array.isArray(v)) return v.length;
+    if (typeof v === 'object') return Object.keys(v).length;
+    return 0;
+  }
+
+  function readProgress() {
+    var g = window.__G || null;
+    if (!g) return null;
+    try {
+      if (typeof g.PG === 'function') {
+        var pg = g.PG();
+        if (pg && typeof pg === 'object') return pg;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function humanize(value) {
+    return String(value || '').replace(/[_-]+/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+  }
+
+  function formatPlayTime(seconds) {
+    var n = Number(seconds);
+    if (!isFinite(n) || n < 0) return '—';
+    n = Math.floor(n);
+    var h = Math.floor(n / 3600), m = Math.floor((n % 3600) / 60), s = n % 60;
+    return (h ? h + 'h ' : '') + (h || m ? m + 'm ' : '') + s + 's';
+  }
+
+  function journeyData() {
+    var g = window.__G || null;
+    var current = g ? Math.max(1, Math.min(6, Number(g.m) || 1)) : 1;
+    var day = g ? Math.max(1, Math.min(5, Number(g.day) || 1)) : 1;
+    var pg = readProgress() || {};
+    var mis = isPlainObject(pg.mis) ? pg.mis : {};
+    var endings = isPlainObject(pg.ends) ? Object.keys(pg.ends).filter(function (k) { return !!pg.ends[k]; }) : [];
+    if (!endings.length && Array.isArray(pg.ends)) endings = pg.ends.filter(Boolean);
+    var ach = isPlainObject(pg.ach) ? pg.ach : {};
+    var unlockedAch = Object.keys(ach).filter(function (k) { return !!ach[k]; });
+    var best = null;
+    if (typeof pg.best === 'number' && isFinite(pg.best)) best = pg.best;
+    else if (isPlainObject(pg.best)) {
+      var bks = Object.keys(pg.best);
+      for (var i = 0; i < bks.length; i++) {
+        var bn = Number(pg.best[bks[i]]);
+        if (isFinite(bn) && bn > 0 && (best === null || bn < best)) best = bn;
+      }
+    }
+    var missions = [];
+    var recordedCount = 0;
+    for (var n = 1; n <= 6; n++) {
+      var recorded = !!mis[n] || !!mis[String(n)];
+      if (recorded) recordedCount++;
+      var state = recorded ? 'Recorded' : (n === current ? 'Current' : (n < current ? 'Earlier' : 'Locked'));
+      if (n === current) state = recorded ? 'Current · Recorded' : 'Current';
+      missions.push({ n: n, state: state, recorded: recorded, active: n === current });
+    }
+    if (!g) recordedCount = 0;
+    var percent = Math.max(0, Math.min(100, Math.round((recordedCount / 6) * 100)));
+    return {
+      loaded: !!g,
+      mission: current,
+      day: day,
+      mode: g ? String(g.mode || '—') : 'Loading',
+      missions: missions,
+      recordedMissions: recordedCount,
+      percent: percent,
+      endings: endings.map(humanize),
+      endingCount: endings.length,
+      achievements: unlockedAch.length,
+      puzzles: countOf(pg.puz),
+      rooms: countOf(pg.rooms),
+      photos: Array.isArray(pg.photos) ? pg.photos.length : countOf(pg.photos),
+      caught: Number(pg.caught) || 0,
+      playTime: formatPlayTime(pg.time),
+      bestTime: best === null ? '—' : formatPlayTime(best)
+    };
+  }
+
+  function renderJourney() {
+    var el = S.refs.journey;
+    if (!el) return;
+    var j = journeyData();
+    var rows = [
+      ['Current mission', j.mission + ' / 6'],
+      ['Day', j.day + ' / 5'],
+      ['Missions recorded', j.recordedMissions + ' / 6 (' + j.percent + '%)'],
+      ['Endings discovered', j.endingCount + ' / 3' + (j.endings.length ? ' · ' + j.endings.join(', ') : '')],
+      ['Achievements', String(j.achievements)],
+      ['Puzzles solved', String(j.puzzles)],
+      ['Rooms explored', String(j.rooms)],
+      ['Photo clues', j.photos + ' / 6'],
+      ['Times caught', String(j.caught)],
+      ['Play time', j.playTime],
+      ['Best escape', j.bestTime],
+      ['Mode', j.mode]
+    ];
+    el.innerHTML = '';
+    for (var r = 0; r < rows.length; r++) {
+      var d = document.createElement('div');
+      d.className = 'khd-stat';
+      var bEl = document.createElement('b');
+      bEl.textContent = rows[r][0];
+      var sEl = document.createElement('span');
+      sEl.textContent = rows[r][1];
+      d.appendChild(bEl);
+      d.appendChild(sEl);
+      el.appendChild(d);
+    }
+    if (S.refs.journeyBar) S.refs.journeyBar.style.width = j.percent + '%';
+    if (S.refs.journeyBarWrap) S.refs.journeyBarWrap.setAttribute('aria-valuenow', String(j.percent));
+    var box = S.refs.missions;
+    if (box) {
+      box.innerHTML = '';
+      for (var m = 0; m < j.missions.length; m++) {
+        var item = j.missions[m];
+        var chip = document.createElement('div');
+        chip.className = 'khd-mission' + (item.active ? ' active' : '') + (item.recorded ? ' recorded' : '');
+        chip.setAttribute('data-mission', String(item.n));
+        chip.setAttribute('data-state', item.state);
+        var num = document.createElement('b');
+        num.textContent = 'Mission ' + item.n;
+        var st = document.createElement('span');
+        st.textContent = item.state;
+        chip.appendChild(num);
+        chip.appendChild(st);
+        box.appendChild(chip);
+      }
+    }
+  }
+
   function setMessage(text) {
     if (S.refs.msg) S.refs.msg.textContent = text || '';
   }
@@ -713,6 +846,15 @@
 #khdOverlay .khd-stat{display:flex;flex-direction:column;padding:8px 10px;border-radius:8px;background:rgba(0,0,0,.28);border:1px solid rgba(255,220,170,.08)}
 #khdOverlay .khd-stat b{font-size:10px;letter-spacing:.6px;text-transform:uppercase;color:#b69b7d;font-weight:700}
 #khdOverlay .khd-stat span{margin-top:2px;color:#fff0d6;font-weight:700;overflow-wrap:anywhere}
+#khdOverlay .khd-bar{height:8px;margin:0 0 10px;border-radius:999px;background:rgba(0,0,0,.4);overflow:hidden;border:1px solid rgba(255,210,150,.12)}
+#khdOverlay .khd-bar i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#b5522d,#e39a52);transition:width .25s ease}
+#khdOverlay .khd-missions{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:7px;margin-top:10px}
+#khdOverlay .khd-mission{display:flex;flex-direction:column;gap:2px;padding:7px 9px;border-radius:8px;border:1px solid rgba(255,220,170,.12);background:rgba(0,0,0,.25)}
+#khdOverlay .khd-mission b{font-size:12px;color:#ffe6c7}
+#khdOverlay .khd-mission span{font-size:10px;color:#ac9278;text-transform:uppercase;letter-spacing:.4px}
+#khdOverlay .khd-mission.active{border-color:#c97b45;background:rgba(180,85,40,.18)}
+#khdOverlay .khd-mission.active span{color:#ffbd7c}
+#khdOverlay .khd-mission.recorded span{color:#93c59a}
 #khdOverlay .khd-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:6px 0;border-top:1px solid rgba(255,255,255,.05)}
 #khdOverlay .khd-row:first-of-type{border-top:0}
 #khdOverlay .khd-row span{display:flex;flex-direction:column;min-width:0}
@@ -748,10 +890,16 @@
     overlay.innerHTML = `
 <div class="khd-panel">
   <h2>KOMAL HORROR 5.6 — Field Journal</h2>
-  <p class="khd-sub">Definitive Edition 2.1 · offline controls, controller support, save vault, portable backup &amp; live run summary</p>
+  <p class="khd-sub">Definitive Edition 2.2 · offline controls, controller support, full-profile backup, campaign journey &amp; live run summary</p>
   <div class="khd-sec">
     <h3>Live Run</h3>
     <div id="khdSummary" class="khd-grid"></div>
+  </div>
+  <div class="khd-sec">
+    <h3>Campaign Journey &amp; Mastery</h3>
+    <div id="khdJourneyBarWrap" class="khd-bar" role="progressbar" aria-label="Campaign missions recorded" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="khdJourneyBar"></i></div>
+    <div id="khdJourney" class="khd-grid"></div>
+    <div id="khdMissions" class="khd-missions"></div>
   </div>
   <div class="khd-sec">
     <h3>Controller &amp; Settings</h3>
@@ -821,11 +969,12 @@
       var res = importBackup(raw);
       if (res.ok) {
         refs.backupText.value = '';
-        setMessage('Backup imported (' + res.keys + ' save key(s), checksum OK). Use Continue to load it.');
+        setMessage('Backup imported (' + res.saveKeys + ' save key(s), ' + res.profileKeys + ' profile key(s), checksum OK). Use Continue to load the restored save.');
       } else {
-        setMessage('Import rejected (' + res.reason + '). Existing saves were not changed.');
+        setMessage('Import rejected (' + res.reason + '). Existing saves and profile data were not changed.');
       }
       renderVault();
+      renderJourney();
     };
     refs.prefPad.onchange = function () { setPref('gamepad', !!refs.prefPad.checked); };
     refs.prefSens.onchange = function () { setPref('padSens', Number(refs.prefSens.value)); };
@@ -886,6 +1035,7 @@
     }
     syncPrefsUI();
     renderSummary();
+    renderJourney();
     renderVault();
     updatePadUI();
     setMessage('');
@@ -970,7 +1120,10 @@
     renderLauncher();
     updatePadUI();
     updateFpsChip();
-    if (S.open) renderSummary();
+    if (S.open) {
+      renderSummary();
+      renderJourney();
+    }
     var now = Date.now();
     if (now - S.lastVaultPoll > 1000) {
       S.lastVaultPoll = now;
@@ -1040,6 +1193,10 @@
       launcher: launcherBtn,
       overlay: overlay,
       summary: q('khdSummary'),
+      journey: q('khdJourney'),
+      journeyBar: q('khdJourneyBar'),
+      journeyBarWrap: q('khdJourneyBarWrap'),
+      missions: q('khdMissions'),
       prefPad: q('khdPrefPad'),
       prefSens: q('khdPrefSens'),
       prefFps: q('khdPrefFps'),
@@ -1086,7 +1243,8 @@
           keys: top ? Object.keys(top.entries || {}).length : 0
         },
         fps: S.fps,
-        backup: { ready: !!S.exportText, length: S.exportText ? S.exportText.length : 0 },
+        backup: { ready: !!S.exportText, length: S.exportText ? S.exportText.length : 0, version: 2, profileScope: true },
+        journey: journeyData(),
         lifecycle: {
           backgrounds: S.lifecycle.backgrounds,
           foregrounds: S.lifecycle.foregrounds,
@@ -1103,6 +1261,7 @@
     exportBackup: exportBackup,
     parseBackup: parseBackup,
     importBackup: importBackup,
+    journey: journeyData,
     prepareBackground: prepareBackground,
     onForeground: onForeground
   };

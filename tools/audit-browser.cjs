@@ -1167,8 +1167,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         hp: g.p ? g.p.hp : null,
         batt: g.p ? g.p.batt : null
       };
-      const sentinel = 'aakhri-saans-endings-audit';
-      const oldSentinel = localStorage.getItem(sentinel);
+      const pg = typeof g.PG === 'function' ? g.PG() : null;
+      const pgEndsRef = pg ? pg.ends : null;
+      const pgEndsBackup = Array.isArray(pgEndsRef) ? pgEndsRef.slice() : Object.assign({}, pgEndsRef || {});
       const out = {};
       try {
         out.version = k.version;
@@ -1191,7 +1192,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
           return { s, state: co.state, threat: !!co.threat, textLen: co.text.length };
         });
         out.journeyBefore = d.journey ? d.journey() : null;
-        localStorage.setItem(sentinel, JSON.stringify({ good: true, secret: true }));
+        if (pg) {
+          pg.ends = Array.isArray(pgEndsRef)
+            ? pgEndsBackup.concat(['good', 'secret'])
+            : Object.assign({}, pgEndsBackup, { good: true, secret: true });
+        }
         out.journeyAfter = d.journey ? d.journey() : null;
         m.state = 'chase';
         if (g.p) { g.p.hp = 27; g.p.batt = 0.18; }
@@ -1223,7 +1228,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         if (g.inv) { Object.keys(g.inv).forEach((x) => delete g.inv[x]); Object.assign(g.inv, save.inv); }
         if (g.stats) { Object.keys(g.stats).forEach((x) => delete g.stats[x]); Object.assign(g.stats, save.stats); }
         if (g.p) { if (save.hp !== null) g.p.hp = save.hp; if (save.batt !== null) g.p.batt = save.batt; }
-        try { if (oldSentinel === null) localStorage.removeItem(sentinel); else localStorage.setItem(sentinel, oldSentinel); } catch (_) {}
+        if (pg) { if (pgEndsRef === undefined) delete pg.ends; else pg.ends = pgEndsRef; }
         k.resetPrefs(); k.close(); k.refresh();
       }
       return out;

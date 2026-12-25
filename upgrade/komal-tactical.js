@@ -208,6 +208,7 @@
     if (r.hud) r.hud.classList.remove('on');
     if (S.sync) S.sync();
     updateReadout();
+    return status();
   }
 
   function closePanel() {
@@ -219,6 +220,7 @@
       if ('tRun' in r.g) r.g.tRun = 0;
       if ('tHold' in r.g) r.g.tHold = 0;
     }
+    return status();
   }
 
   function audioContext(g) {
@@ -301,7 +303,7 @@
       bearing = ((world - heading + 540) % 360) - 180;
       arrow = bearing;
     }
-    var st = String(S.aiState || m.state || 'patrol');
+    var st = String(m.state || S.aiState || 'patrol');
     var label = 'Quiet', level = 'calm';
     if (st === 'chase' || st === 'attack' || st === 'alert') {
       label = 'HUNTED · ' + st.toUpperCase(); level = 'hunt';
@@ -457,11 +459,25 @@
     };
   }
 
+  function observeState(g) {
+    var m = g && g.mon;
+    var now = m && m.state ? String(m.state) : '';
+    if (!now) return;
+    var before = S.aiState;
+    if (now !== before) {
+      S.transitions.push({ t: round(g.time || 0, 2), from: before || '', to: now });
+      if (S.transitions.length > 28) S.transitions.shift();
+      if ((now === 'chase' || now === 'attack' || now === 'alert') && before !== now) S.chases++;
+      S.aiState = now;
+    }
+  }
+
   function refresh() {
     var g = S.g || window.__G;
     if (!g) return status();
     if (!S.startedAt) S.startedAt = Number(g.time) || 0;
     patchMon(g);
+    observeState(g);
     computeThreat(g);
     var nz = readNoise(g);
     S.noise = nz.text; S.noisePct = nz.pct;

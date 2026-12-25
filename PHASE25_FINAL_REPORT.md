@@ -1,5 +1,7 @@
 # KOMAL HORROR 5.6 — PHASE 25 FINAL REPORT
 
+> Superseded by `PHASE26_FINAL_REPORT.md` — Definitive Edition 2.6.1 (CI run 51831643162).
+
 **Definitive Edition 2.6.0 — Director's Cut**
 Date: 2026-12-25 (UTC)
 

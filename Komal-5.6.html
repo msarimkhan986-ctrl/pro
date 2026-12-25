@@ -5900,6 +5900,7 @@ three/build/three.module.js:
     renderVault();
     updatePadUI();
     setMessage('');
+    renderLauncher();
     setTimeout(function () {
       if (S.refs.close && S.refs.close.focus) {
         try { S.refs.close.focus({ preventScroll: true }); } catch (_) {}
@@ -5916,6 +5917,7 @@ three/build/three.module.js:
       S.refs.overlay.setAttribute('aria-hidden', 'true');
     }
     setMessage('');
+    renderLauncher();
   }
 
   function onKeyCapture(e) {

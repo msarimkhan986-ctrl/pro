@@ -1059,6 +1059,88 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     rec(15, 'Definitive 2.5.0 Cinematic Director layer verification', 'FAIL', 'error: ' + String(e).slice(0, 350));
   }
 
+  // ---------- T16: Definitive 2.6.0 Director's Cut (Objective/Vitals HUD, Field Brief, AI Coach, Run Grade) ----------
+  try {
+    const d0 = await page.evaluate(() => (window.__KHL ? { version: window.__KHL.version, status: window.__KHL.status(), hasCinematic: !!window.__KHC, hasDefinitive: !!window.__KHD } : null));
+    const dRun = await page.evaluate(() => {
+      const k = window.__KHL, g = window.__G;
+      if (!k || !g) return null;
+      const mode0 = g.mode;
+      if (mode0 !== 'play') return { mode0 };
+      const p = g.p || {}, m = g.mon || {};
+      const saved = {
+        m: g.m, day: g.day, state: m.state,
+        hp: p.hp, batt: p.batt,
+        inv: Object.assign({}, g.inv || {}),
+        stats: g.stats ? Object.assign({}, g.stats) : null
+      };
+      try {
+        g.m = 3; g.day = 2; m.state = 'chase';
+        if (g.stats) g.stats.deaths = 2;
+        if (p) { p.hp = 27; p.batt = 0.18; }
+        if (g.inv) { g.inv.med = 2; g.inv.bat = 1; g.inv.fuse = 3; }
+        const st = k.refresh();
+        k.open();
+        const panel = document.getElementById('khlPanel');
+        const panelText = panel ? panel.innerText : '';
+        const classOpen = panel ? panel.classList.contains('on') : false;
+        const visible = k.status().panelVisible;
+        const readout = document.getElementById('khlReadout') ? document.getElementById('khlReadout').innerText : '';
+        const brief = document.getElementById('khlBrief') ? document.getElementById('khlBrief').innerText : '';
+        const journey = document.getElementById('khlJourney') ? document.getElementById('khlJourney').innerText : '';
+        let stored = null;
+        try { stored = JSON.parse(localStorage.getItem('komal-directors-prefs-v1') || 'null'); } catch (_) {}
+        let inBackup = false;
+        try {
+          const b = JSON.parse(window.__KHD.exportBackup());
+          inBackup = Object.keys(b.entries || {}).indexOf('komal-directors-prefs-v1') >= 0;
+        } catch (_) {}
+        k.close();
+        const closedOpen = k.status().panelOpen;
+        const off = k.setPrefs({ tracker: false, vitals: false, coach: false, grade: false });
+        const offHud = document.getElementById('khlHud') ? !document.getElementById('khlHud').classList.contains('on') : true;
+        const offBody = document.body.classList.contains('khl-hud-off') && document.body.classList.contains('khl-no-vitals') && document.body.classList.contains('khl-no-coach');
+        k.resetPrefs();
+        const on = k.refresh();
+        return {
+          version: k.version, mode0, st, panelText, classOpen, visible, readout, brief, journey,
+          stored, inBackup, closedOpen, off, offHud, offBody, on, guide: k.missionGuide(3)
+        };
+      } finally {
+        try {
+          g.m = saved.m; g.day = saved.day; m.state = saved.state;
+          if (saved.stats && g.stats) Object.assign(g.stats, saved.stats);
+          if (p) { p.hp = saved.hp; p.batt = saved.batt; }
+          if (g.inv) {
+            Object.keys(g.inv).forEach((key) => { if (!(key in saved.inv)) delete g.inv[key]; });
+            Object.assign(g.inv, saved.inv);
+          }
+          k.resetPrefs();
+          k.refresh();
+        } catch (_) {}
+      }
+    });
+    const dOk = !!(d0 && d0.version === '2.6.0' && d0.hasCinematic && d0.hasDefinitive &&
+      d0.status && d0.status.prefKey === 'komal-directors-prefs-v1' &&
+      dRun && dRun.mode0 === 'play' && dRun.version === '2.6.0' && dRun.classOpen === true && dRun.visible === true && dRun.closedOpen === false &&
+      dRun.st && dRun.st.mission === 3 && dRun.st.day === 2 && dRun.st.coach && dRun.st.coach.state === 'chase' && /Hunt/.test(dRun.st.coach.text) &&
+      /Restoring the Generator/.test(dRun.st.objective.name) && dRun.st.objective.hint.length > 20 &&
+      dRun.st.vitals && dRun.st.vitals.hp === 27 && dRun.st.vitals.torch === 18 &&
+      dRun.st.hud.on === true && /Mission 3/.test(dRun.st.hud.text) && /HP 27/.test(dRun.st.hud.text) && /Hunt/.test(dRun.st.hud.text) &&
+      /Director's Cut/i.test(dRun.panelText) && /Objective & Vitals HUD/.test(dRun.panelText) && /AI Coach/.test(dRun.panelText) &&
+      /Restoring the Generator/.test(dRun.brief) && /Field hint:/.test(dRun.brief) &&
+      /Campaign:/.test(dRun.journey) && /AI Coach:/.test(dRun.journey) &&
+      /Run Grade:/.test(dRun.readout) && /deaths 2/.test(dRun.readout) &&
+      dRun.stored && dRun.stored.tracker === true && dRun.stored.vitals === true && dRun.stored.coach === true && dRun.stored.grade === true &&
+      dRun.inBackup === true && dRun.off && dRun.off.prefs.tracker === false && dRun.off.prefs.vitals === false && dRun.off.prefs.coach === false && dRun.off.prefs.grade === false &&
+      dRun.offHud === true && dRun.offBody === true && dRun.on && dRun.on.hud.on === true &&
+      dRun.guide && dRun.guide.mission === 3 && /Restoring the Generator/.test(dRun.guide.name));
+    rec(16, 'Definitive 2.6.0 Director\'s Cut: Objective/Vitals HUD, six-mission Field Brief, live AI Coach, Run Grade, prefs in backup work offline', dOk ? 'PASS' : 'FAIL', JSON.stringify({ d0, dRun: dRun ? Object.assign({}, dRun, { panelText: dRun.panelText.slice(0, 160), readout: dRun.readout.slice(0, 220), brief: dRun.brief.slice(0, 160), journey: dRun.journey.slice(0, 180) }) : null }));
+    await page.waitForTimeout(250);
+  } catch (e) {
+    rec(16, 'Definitive 2.6.0 Director\'s Cut layer verification', 'FAIL', 'error: ' + String(e).slice(0, 350));
+  }
+
   // ---------- T9 + T10: network, errors, assets ----------
   const nonLocal = requests.filter((u) => !u.startsWith('file://') && !u.startsWith('data:') && !u.startsWith('blob:'));
   const localOnly = requests.filter((u) => u.startsWith('file://'));

@@ -1065,7 +1065,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     rec(15, 'Definitive 2.5.0 Cinematic Director layer verification', 'FAIL', 'error: ' + String(e).slice(0, 350));
   }
 
-  // ---------- T16: Definitive 2.6.0 Director's Cut (Objective/Vitals HUD, Field Brief, AI Coach, Run Grade) ----------
+  // ---------- T16: Definitive 2.6.1 Director's Cut (Objective/Vitals HUD, Field Brief, AI Coach, Run Grade, accessible dialog) ----------
   try {
     const d0 = await page.evaluate(() => (window.__KHL ? { version: window.__KHL.version, status: window.__KHL.status(), hasCinematic: !!window.__KHC, hasDefinitive: !!window.__KHD } : null));
     const dRun = await page.evaluate(() => {
@@ -1099,6 +1099,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         const panelText = panel ? panel.innerText : '';
         const classOpen = panel ? panel.classList.contains('on') : false;
         const visible = k.status().panelVisible;
+        const accessOpen = k.status().accessibility;
         const readout = document.getElementById('khlReadout') ? document.getElementById('khlReadout').innerText : '';
         const brief = document.getElementById('khlBrief') ? document.getElementById('khlBrief').innerText : '';
         const journey = document.getElementById('khlJourney') ? document.getElementById('khlJourney').innerText : '';
@@ -1111,13 +1112,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         } catch (_) {}
         k.close();
         const closedOpen = k.status().panelOpen;
+        const accessClosed = k.status().accessibility;
         const off = k.setPrefs({ tracker: false, vitals: false, coach: false, grade: false });
         const offHud = document.getElementById('khlHud') ? !document.getElementById('khlHud').classList.contains('on') : true;
         const offBody = document.body.classList.contains('khl-hud-off') && document.body.classList.contains('khl-no-vitals') && document.body.classList.contains('khl-no-coach');
         k.resetPrefs();
         const on = k.refresh();
         return {
-          version: k.version, mode0, st, panelText, classOpen, visible, readout, brief, journey,
+          version: k.version, mode0, st, panelText, classOpen, visible, accessOpen, accessClosed, readout, brief, journey,
           stored, inBackup, closedOpen, off, offHud, offBody, on, guide: k.missionGuide(3), guides, coachStates
         };
       } finally {
@@ -1134,9 +1136,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         } catch (_) {}
       }
     });
-    const dOk = !!(d0 && d0.version === '2.6.0' && d0.hasCinematic && d0.hasDefinitive &&
+    const dOk = !!(d0 && d0.version === '2.6.1' && d0.hasCinematic && d0.hasDefinitive &&
       d0.status && d0.status.prefKey === 'komal-directors-prefs-v1' &&
-      dRun && dRun.mode0 === 'play' && dRun.version === '2.6.0' && dRun.classOpen === true && dRun.visible === true && dRun.closedOpen === false &&
+      dRun && dRun.mode0 === 'play' && dRun.version === '2.6.1' && dRun.classOpen === true && dRun.visible === true && dRun.closedOpen === false &&
+      dRun.accessOpen && dRun.accessOpen.dialogRole === true && dRun.accessOpen.ariaHidden === 'false' && dRun.accessOpen.focusInside === true &&
+      dRun.accessClosed && dRun.accessClosed.ariaHidden === 'true' && dRun.accessClosed.focusInside === false &&
       dRun.st && dRun.st.mission === 3 && dRun.st.day === 2 && dRun.st.coach && dRun.st.coach.state === 'chase' && /Hunt/.test(dRun.st.coach.text) &&
       /Restoring the Generator/.test(dRun.st.objective.name) && dRun.st.objective.hint.length > 20 &&
       dRun.st.vitals && dRun.st.vitals.hp === 27 && dRun.st.vitals.torch === 18 &&
@@ -1153,10 +1157,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       dRun.coachStates && /Patrol/.test(dRun.coachStates.patrol) && /Searching/.test(dRun.coachStates.search) &&
       /Hunt/.test(dRun.coachStates.chase) && /Too close/.test(dRun.coachStates.attack) &&
       /Stunned/.test(dRun.coachStates.stun) && /Finale/.test(dRun.coachStates.scripted));
-    rec(16, 'Definitive 2.6.0 Director\'s Cut: Objective/Vitals HUD, six-mission Field Brief, live AI Coach, Run Grade, prefs in backup work offline', dOk ? 'PASS' : 'FAIL', JSON.stringify({ d0, dRun: dRun ? Object.assign({}, dRun, { panelText: dRun.panelText.slice(0, 160), readout: dRun.readout.slice(0, 220), brief: dRun.brief.slice(0, 160), journey: dRun.journey.slice(0, 180) }) : null }));
+    rec(16, 'Definitive 2.6.1 Director\'s Cut: Objective/Vitals HUD, six-mission Field Brief, live AI Coach, Run Grade, accessible dialog, prefs in backup work offline', dOk ? 'PASS' : 'FAIL', JSON.stringify({ d0, dRun: dRun ? Object.assign({}, dRun, { panelText: dRun.panelText.slice(0, 160), readout: dRun.readout.slice(0, 220), brief: dRun.brief.slice(0, 160), journey: dRun.journey.slice(0, 180) }) : null }));
     await page.waitForTimeout(250);
   } catch (e) {
-    rec(16, 'Definitive 2.6.0 Director\'s Cut layer verification', 'FAIL', 'error: ' + String(e).slice(0, 350));
+    rec(16, 'Definitive 2.6.1 Director\'s Cut layer verification', 'FAIL', 'error: ' + String(e).slice(0, 350));
   }
 
   // ---------- T17: Campaign 1-6, AI coach states, ending seal, overlay performance ----------
@@ -1246,7 +1250,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     });
     const ch = (s) => (c17.coaches || []).find((x) => x.s === s) || {};
     const names = new Set((c17.guides || []).map((x) => x.name));
-    const c17Ok = !!(c17 && !c17.err && c17.version === '2.6.0' &&
+    const c17Ok = !!(c17 && !c17.err && c17.version === '2.6.1' &&
       c17.guides && c17.guides.length === 6 && names.size === 6 &&
       c17.guides.every((x, i) => x && x.name && x.hint && x.hint.length > 20 && x.mission === i + 1 && x.day === Math.min(5, i + 1) && x.obj && x.obj.length > 5) &&
       c17.panel && c17.panel.visible === true && c17.panel.hasGuide && c17.panel.hasVitals && c17.panel.hasGrade &&

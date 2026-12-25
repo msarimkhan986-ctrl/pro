@@ -1444,7 +1444,7 @@ async function main() {
     rec(15, 'Definitive 2.5.0 Cinematic Director Android WebView verification', 'FAIL', 'error: ' + String(e).slice(0, 400));
   }
 
-  // ---------- T16: Definitive 2.6.0 Director's Cut in Android WebView ----------
+  // ---------- T16: Definitive 2.6.1 Director's Cut in Android WebView ----------
   console.log('stage=10b T16 Director Cut at ' + new Date().toISOString());
   try {
     let pre16Mode = await cdp.evaluate("(() => window.__G ? window.__G.mode : null)()", true, 30000).catch(() => null);
@@ -1476,7 +1476,9 @@ async function main() {
         const panel = document.getElementById('khlPanel');
         out.panelVisible = !!(panel && panel.classList.contains('on'));
         out.panelText = panel ? panel.innerText.slice(0, 260) : '';
+        out.accessOpen = k.status().accessibility;
         k.close();
+        out.accessClosed = k.status().accessibility;
         out.guides = [];
         for (let n = 1; n <= 6; n++) {
           g.m = n; if (typeof g.day === 'number') g.day = Math.min(5, n);
@@ -1540,8 +1542,10 @@ async function main() {
     })()`, true, 45000);
     const ch = (s) => ((dRun && dRun.coaches) || []).find((x) => x.s === s) || {};
     const names = new Set(((dRun && dRun.guides) || []).map((x) => x.name));
-    const d16Ok = !!(dRun && !dRun.err && dRun.mode0 === 'play' && dRun.version === '2.6.0' && dRun.btn &&
+    const d16Ok = !!(dRun && !dRun.err && dRun.mode0 === 'play' && dRun.version === '2.6.1' && dRun.btn &&
       dRun.panelVisible === true && /Director/.test(dRun.panelText || '') &&
+      dRun.accessOpen && dRun.accessOpen.dialogRole === true && dRun.accessOpen.ariaHidden === 'false' && dRun.accessOpen.focusInside === true &&
+      dRun.accessClosed && dRun.accessClosed.ariaHidden === 'true' &&
       dRun.guides && dRun.guides.length === 6 && names.size === 6 &&
       dRun.guides.every((x, i) => x && x.name && x.hint && x.hint.length > 20 && x.mission === i + 1 && x.obj && x.obj.length > 5) &&
       dRun.panel3 && dRun.panel3.hasGuide && dRun.panel3.hasVitals && dRun.panel3.hasGrade &&
@@ -1556,10 +1560,10 @@ async function main() {
       dRun.hud.coach === 'chase' && dRun.hud.threat === true && dRun.hud.grade && dRun.hud.grade.score > 0 && dRun.hud.best && dRun.hud.best.score > 0 &&
       dRun.perf && dRun.perf.elapsedMs >= 800 && dRun.perf.frames >= 2 && dRun.perf.ticksDelta >= 2 && dRun.perf.gameTimeDelta > 0.05 && dRun.perf.errors === 0 &&
       dRun.off && dRun.off.hudOn === false && dRun.off.bodyOff === true && dRun.off.vitalsOff === true && dRun.off.coachOff === true);
-    rec(16, 'Definitive 2.6.0 Director\'s Cut works offline in Android WebView (HUD, six-mission guide, ten AI coach states, endings seal, Run Grade, 1s performance)', d16Ok ? 'PASS' : 'FAIL',
+    rec(16, 'Definitive 2.6.1 Director\'s Cut works offline in Android WebView (HUD, six-mission guide, ten AI coach states, endings seal, Run Grade, accessible dialog, 1s performance)', d16Ok ? 'PASS' : 'FAIL',
       JSON.stringify(dRun ? Object.assign({}, dRun, { panelText: (dRun.panelText || '').slice(0, 160), hud: dRun.hud ? Object.assign({}, dRun.hud, { text: (dRun.hud.text || '').slice(0, 180) }) : null }) : dRun));
   } catch (e) {
-    rec(16, 'Definitive 2.6.0 Director\'s Cut Android WebView verification', 'FAIL', 'error: ' + String(e).slice(0, 400));
+    rec(16, 'Definitive 2.6.1 Director\'s Cut Android WebView verification', 'FAIL', 'error: ' + String(e).slice(0, 400));
   }
 
   // ---------- T9 + T10: network, errors, process health, logcat ----------

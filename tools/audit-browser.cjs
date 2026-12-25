@@ -876,6 +876,87 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     rec(12, 'Definitive Edition 2.0 layer verification', 'FAIL', 'error: ' + String(e).slice(0, 300));
   }
 
+  // ---------- T14: Definitive 2.4.0 Tactical Audio & Telemetry layer ----------
+  try {
+    const t0 = await page.evaluate(() => (window.__KHT ? { version: window.__KHT.version, status: window.__KHT.status(), hasKhx: !!window.__KHX, hasKha: !!window.__KHA } : null));
+    const tRun = await page.evaluate(() => {
+      const k = window.__KHT, g = window.__G;
+      if (!k || !g) return null;
+      const mode0 = g.mode;
+      if (mode0 !== 'play') return { mode0 };
+      const m = g.mon || {}, p = g.p || {};
+      const pp = p.pos || p;
+      const saved = {
+        state: m.state,
+        target: m.target ? { x: m.target.x, z: m.target.z } : null,
+        pos: m.pos && typeof m.pos.x === 'number' ? { x: m.pos.x, z: m.pos.z } : null,
+        mesh: m.mesh && m.mesh.position ? { x: m.mesh.position.x, z: m.mesh.position.z } : null,
+        keys: Object.assign({}, g.keys || {})
+      };
+      function setP(o, x, z) { if (o && typeof o.x === 'number') { o.x = x; o.z = z; } }
+      try {
+        k.setPrefs({ radar: true, noise: true, spatialAudio: true, telemetry: true });
+        const x = (Number(pp.x) || 0) + 5, z = (Number(pp.z) || 0) + 1;
+        m.state = 'chase';
+        setP(m.pos, x, z);
+        if (m.mesh && m.mesh.position) setP(m.mesh.position, x, z);
+        if (m.target) setP(m.target, x, z); else m.target = { x, z };
+        if (g.keys) { g.keys.ShiftLeft = 1; g.keys.KeyW = 1; }
+        const st = k.refresh();
+        const opened = k.open();
+        const panelText = document.getElementById('khtPanel') ? document.getElementById('khtPanel').innerText : '';
+        const reportText = document.getElementById('khtReport') ? document.getElementById('khtReport').innerText : '';
+        const readoutText = document.getElementById('khtReadout') ? document.getElementById('khtReadout').innerText : '';
+        const arrow = document.getElementById('khtArrow') ? document.getElementById('khtArrow').style.transform : '';
+        let stored = null;
+        try { stored = JSON.parse(localStorage.getItem('komal-tactical-prefs-v1') || 'null'); } catch (_) {}
+        let inBackup = false;
+        try {
+          const b = JSON.parse(window.__KHD.exportBackup());
+          inBackup = Object.keys(b.entries || {}).indexOf('komal-tactical-prefs-v1') >= 0;
+        } catch (_) {}
+        k.close();
+        const off = k.setPrefs({ radar: false, noise: false, spatialAudio: false, telemetry: false });
+        const offHud = document.getElementById('khtHud') ? document.getElementById('khtHud').classList.contains('on') : true;
+        return {
+          version: k.version, mode0, st, opened: !!(opened && opened.panelOpen), panelText, reportText, readoutText,
+          arrow, stored, inBackup, off, offHud,
+          closedOpen: k.status().panelOpen, hasKhx: !!window.__KHX, hasKha: !!window.__KHA
+        };
+      } finally {
+        try {
+          if (g.keys) Object.keys(g.keys).forEach((key) => { g.keys[key] = saved.keys[key] || 0; });
+          m.state = saved.state;
+          if (saved.target) { if (!m.target) m.target = {}; m.target.x = saved.target.x; m.target.z = saved.target.z; }
+          if (saved.pos && m.pos) { m.pos.x = saved.pos.x; m.pos.z = saved.pos.z; }
+          if (saved.mesh && m.mesh && m.mesh.position) { m.mesh.position.x = saved.mesh.x; m.mesh.position.z = saved.mesh.z; }
+          k.close();
+          k.resetPrefs();
+          k.refresh();
+        } catch (_) {}
+      }
+    });
+    const tOk = !!(t0 && t0.version === '2.4.0' && t0.hasKhx && t0.hasKha && t0.status && t0.status.prefKey === 'komal-tactical-prefs-v1' &&
+      tRun && tRun.mode0 === 'play' && tRun.opened === true && tRun.closedOpen === false &&
+      /Tactical Audio/i.test(tRun.panelText) && /Threat Radar/i.test(tRun.panelText) && /Stealth Noise Meter/i.test(tRun.panelText) &&
+      /Spatial Threat Cue/i.test(tRun.panelText) && /AI Telemetry/i.test(tRun.panelText) &&
+      tRun.st && tRun.st.threat.level === 'hunt' && /HUNTED/.test(tRun.st.threat.label) &&
+      Math.abs(tRun.st.threat.dist - 5.1) < 0.25 && Number.isFinite(tRun.st.threat.bearing) && /rotate\(/.test(tRun.arrow || '') &&
+      tRun.st.noise === 'Sprint' && tRun.st.noisePct >= 90 &&
+      tRun.st.telemetry.chases >= 1 && tRun.st.radarShown && tRun.st.noiseShown && tRun.st.hudOn &&
+      tRun.st.audioState === 'running' && tRun.st.cueGain > 0.005 && tRun.st.cueActive &&
+      tRun.stored && tRun.stored.radar === true && tRun.stored.spatialAudio === true && tRun.stored.telemetry === true &&
+      tRun.inBackup && /RUN REPORT/.test(tRun.reportText) && /Closest approach/.test(tRun.reportText) &&
+      /Live threat:/.test(tRun.readoutText) && /HUNTED/.test(tRun.readoutText) &&
+      tRun.off && tRun.off.prefs.radar === false && tRun.off.cueGain === 0 && tRun.offHud === false);
+    rec(14, 'Definitive 2.4.0 Tactical layer: threat radar bearing/distance, noise meter, stereo threat cue, AI telemetry, Run Report, persisted prefs in backup work offline', tOk ? 'PASS' : 'FAIL',
+      JSON.stringify({ t0, tRun: Object.assign({}, tRun, { panelText: tRun && tRun.panelText ? tRun.panelText.slice(0, 180) : '', readoutText: tRun && tRun.readoutText ? tRun.readoutText.slice(0, 180) : '' }) }));
+    await page.waitForTimeout(200);
+    if (await page.evaluate(() => window.__G && window.__G.mode) === 'pause') { await page.keyboard.press('Escape'); await page.waitForTimeout(350); }
+  } catch (e) {
+    rec(14, 'Definitive 2.4.0 Tactical layer verification', 'FAIL', 'error: ' + String(e).slice(0, 350));
+  }
+
   // ---------- T9 + T10: network, errors, assets ----------
   const nonLocal = requests.filter((u) => !u.startsWith('file://') && !u.startsWith('data:') && !u.startsWith('blob:'));
   const localOnly = requests.filter((u) => u.startsWith('file://'));

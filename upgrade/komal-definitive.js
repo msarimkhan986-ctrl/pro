@@ -22,7 +22,8 @@
     'aakhri-saans-ids': true,
     'aakhri-saans-opts-1': true,
     'komal-definitive-prefs-v1': true,
-    'komal-upgrade-prefs-v1': true
+    'komal-upgrade-prefs-v1': true,
+    'komal-apex-prefs-v1': true
   };
   var PROFILE_KEY_LIMIT = 96;
   var PROFILE_SIZE_LIMIT = 1200000;

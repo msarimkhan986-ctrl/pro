@@ -1043,6 +1043,7 @@
     renderVault();
     updatePadUI();
     setMessage('');
+    renderLauncher();
     setTimeout(function () {
       if (S.refs.close && S.refs.close.focus) {
         try { S.refs.close.focus({ preventScroll: true }); } catch (_) {}
@@ -1059,6 +1060,7 @@
       S.refs.overlay.setAttribute('aria-hidden', 'true');
     }
     setMessage('');
+    renderLauncher();
   }
 
   function onKeyCapture(e) {

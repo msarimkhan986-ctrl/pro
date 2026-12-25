@@ -575,6 +575,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         ariaHidden: ov && ov.getAttribute('aria-hidden'),
         statsCount: stats.length,
         statsText: stats.join(' | '),
+        journeyStats: document.querySelectorAll('#khdJourney .khd-stat').length,
+        journeyMissions: document.querySelectorAll('#khdMissions .khd-mission').length,
+        journeyText: [...document.querySelectorAll('#khdMissions .khd-mission')].map((n) => n.textContent.trim()).join(' | '),
+        journeyNow: document.getElementById('khdJourneyBarWrap') ? document.getElementById('khdJourneyBarWrap').getAttribute('aria-valuenow') : null,
         padState: (document.getElementById('khdPadState') || {}).textContent || '',
         launcherHidden: getComputedStyle(document.getElementById('khdLauncher')).display === 'none',
         mode: window.__G && window.__G.mode
@@ -630,27 +634,37 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     });
     const vaultOk = !!(vault0.valid && (vault0.count >= 1 || forcedSnapshot) && vaultAfterButton.valid && vaultAfterButton.count >= 1 && /snapshot/i.test(snapshotMsg || '') && saveBefore && restored.raw === saveBefore && /restored/i.test(restored.msg || '') && restored.vault.valid);
     const settingsOk = !!(sensState.pref === 1.5 && sensState.stored === 1.5 && sensState.select === '1.5' && fpsPref.pref === true && fpsPref.stored === true && fpsPref.checked === true);
-    const journalOk = !!(layerLoaded && inPause && launcherVisible && openState.open && openState.on && openState.ariaHidden === 'false' && openState.statsCount >= 7 && openState.launcherHidden && /controller/i.test(openState.padState) && closedState.open === false && closedState.on === false && closedState.pauseVisible && fpsChip.mode === 'play' && fpsChip.visible && /\d+\s*FPS/i.test(fpsChip.text));
-    rec(12, 'Definitive Journal opens from pause, shows live run summary, persists settings and closes with Escape', (journalOk && settingsOk) ? 'PASS' : 'FAIL', JSON.stringify({ version: def0 && def0.version, inPause, launcherVisible, openState, closedState, sensState, fpsPref, fpsChip }));
+    const journalOk = !!(layerLoaded && inPause && launcherVisible && openState.open && openState.on && openState.ariaHidden === 'false' && openState.statsCount >= 7 && openState.journeyStats >= 10 && openState.journeyMissions === 6 && /Mission 1/i.test(openState.journeyText) && openState.journeyNow !== null && openState.launcherHidden && /controller/i.test(openState.padState) && closedState.open === false && closedState.on === false && closedState.pauseVisible && fpsChip.mode === 'play' && fpsChip.visible && /\d+\s*FPS/i.test(fpsChip.text));
+    rec(12, 'Definitive Journal opens from pause, shows live run summary and Campaign Journey & Mastery, persists settings and closes with Escape', (journalOk && settingsOk) ? 'PASS' : 'FAIL', JSON.stringify({ version: def0 && def0.version, inPause, launcherVisible, openState, closedState, sensState, fpsPref, fpsChip }));
     rec(12, 'Offline save vault snapshots and restores a corrupted save key', vaultOk ? 'PASS' : 'FAIL', JSON.stringify({ vault0, forcedSnapshot, vaultAfterButton, snapshotMsg, restoredRawMatches: restored.raw === saveBefore, restoreMsg: restored.msg, restoredVault: restored.vault }));
 
-    // Portable offline backup: export must be checksum-protected; a tampered backup
-    // must be rejected without mutating saves; a valid backup must restore the exact save.
+    // Portable offline backup v2: export must be checksum-protected and include the
+    // complete offline profile (saves, progress, endings, Game IDs and settings); a
+    // tampered backup must be rejected without mutating anything; a valid backup
+    // must restore the exact profile and save.
     try {
       // The earlier journal checks deliberately resumed play, so reopen the Journal
       // before interacting with its export/import controls.
       await page.evaluate(() => { if (window.__KHD && !window.__KHD.status().open) window.__KHD.openOverlay(); });
       await page.waitForTimeout(250);
+      const profileSentinel = JSON.stringify({ time: 321, mis: { '1': 1 }, ach: { audit: true } });
+      const endingsSentinel = JSON.stringify({ good: true, secret: true });
+      await page.evaluate(({ p, e }) => {
+        localStorage.setItem('aakhri-saans-prog-audit', p);
+        localStorage.setItem('aakhri-saans-endings-audit', e);
+      }, { p: profileSentinel, e: endingsSentinel });
       const exp0 = await page.evaluate(() => {
         const raw = window.__KHD.exportBackup();
-        let meta = null, exportedSave = null, entriesJson = null;
+        let meta = null, exportedSave = null, exportedProfile = null, exportedEndings = null, entriesJson = null;
         try {
           const o = JSON.parse(raw);
-          meta = { len: raw.length, format: o.format, version: o.version, keys: o.keys, sum: o.sum, entryKeys: Object.keys(o.entries || {}) };
+          meta = { len: raw.length, format: o.format, version: o.version, keys: o.keys, saveKeys: o.saveKeys, profileKeys: o.profileKeys, sum: o.sum, entryKeys: Object.keys(o.entries || {}) };
           exportedSave = (o.entries || {})['aakhri-saans-save-1'] || null;
+          exportedProfile = (o.entries || {})['aakhri-saans-prog-audit'] || null;
+          exportedEndings = (o.entries || {})['aakhri-saans-endings-audit'] || null;
           entriesJson = JSON.stringify(o.entries || {});
         } catch (e) { meta = { err: String(e) }; }
-        return { raw, meta, exportedSave, entriesJson };
+        return { raw, meta, exportedSave, exportedProfile, exportedEndings, entriesJson };
       });
       await page.locator('#khdVaultExport').click();
       await page.waitForTimeout(150);
@@ -667,23 +681,32 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         try { const o = JSON.parse(raw); o.sum = o.sum === '00000000' ? '11111111' : '00000000'; return JSON.stringify(o); } catch (_) { return ''; }
       }, exp0.raw);
       const corrupted = 'corrupt-before-import';
-      await page.evaluate((v) => localStorage.setItem('aakhri-saans-save-1', v), corrupted);
+      const corruptedProfile = '{"tampered":true}';
+      await page.evaluate(({ s, p }) => {
+        localStorage.setItem('aakhri-saans-save-1', s);
+        localStorage.setItem('aakhri-saans-prog-audit', p);
+      }, { s: corrupted, p: corruptedProfile });
       await page.locator('#khdBackupText').fill(badRaw);
       await page.locator('#khdVaultImport').click();
       await page.waitForTimeout(150);
       const rejectMsg = await page.locator('#khdMsg').textContent();
-      const afterReject = await page.evaluate(() => localStorage.getItem('aakhri-saans-save-1'));
+      const afterReject = await page.evaluate(() => ({
+        save: localStorage.getItem('aakhri-saans-save-1'),
+        profile: localStorage.getItem('aakhri-saans-prog-audit')
+      }));
       await page.locator('#khdBackupText').fill(exp0.raw);
       await page.locator('#khdVaultImport').click();
       await page.waitForTimeout(200);
       const importMsg = await page.locator('#khdMsg').textContent();
       const afterImport = await page.evaluate(() => ({
         raw: localStorage.getItem('aakhri-saans-save-1'),
+        profile: localStorage.getItem('aakhri-saans-prog-audit'),
+        endings: localStorage.getItem('aakhri-saans-endings-audit'),
         vault: window.__KHD.status().vault,
         contDisabled: (document.getElementById('bCont') || {}).disabled
       }));
-      const backupOk = !!(exp0.meta && !exp0.meta.err && exp0.meta.format === 'komal-save-vault' && exp0.meta.version === 1 && exp0.meta.keys >= 1 && !!exp0.exportedSave && exportUiParsed && !exportUiParsed.err && exportUiParsed.parsedOk && exportUiParsed.entriesJson === exp0.entriesJson && exportUiParsed.sum === exp0.meta.sum && /checksum protected/i.test(exportMsg || '') && badRaw && /Import rejected \(checksum\)/i.test(rejectMsg || '') && afterReject === corrupted && /Backup imported/i.test(importMsg || '') && afterImport.raw === exp0.exportedSave && afterImport.vault.valid && afterImport.vault.count >= 1);
-      rec(12, 'Portable offline save backup exports with checksum, rejects tampered import safely and restores exact save', backupOk ? 'PASS' : 'FAIL', JSON.stringify({ meta: exp0.meta, exportUiLen: (exportUi || '').length, exportUiParsed, exportMsg, rejectMsg, afterReject, importMsg, afterImportRawMatches: afterImport.raw === exp0.exportedSave, afterImportVault: afterImport.vault, contDisabled: afterImport.contDisabled }));
+      const backupOk = !!(exp0.meta && !exp0.meta.err && exp0.meta.format === 'komal-save-vault' && exp0.meta.version === 2 && exp0.meta.keys >= 3 && exp0.meta.saveKeys >= 1 && exp0.meta.profileKeys >= 2 && exp0.meta.entryKeys.includes('aakhri-saans-prog-audit') && exp0.meta.entryKeys.includes('aakhri-saans-endings-audit') && !!exp0.exportedSave && exp0.exportedProfile === profileSentinel && exp0.exportedEndings === endingsSentinel && exportUiParsed && !exportUiParsed.err && exportUiParsed.parsedOk && exportUiParsed.entriesJson === exp0.entriesJson && exportUiParsed.sum === exp0.meta.sum && /checksum protected/i.test(exportMsg || '') && /profile keys/i.test(exportMsg || '') && badRaw && /Import rejected \(checksum\)/i.test(rejectMsg || '') && afterReject.save === corrupted && afterReject.profile === corruptedProfile && /Backup imported/i.test(importMsg || '') && /profile key\(s\)/i.test(importMsg || '') && afterImport.raw === exp0.exportedSave && afterImport.profile === profileSentinel && afterImport.endings === endingsSentinel && afterImport.vault.valid && afterImport.vault.count >= 1);
+      rec(12, 'Portable offline backup v2 exports full profile with checksum, rejects tampered import safely and restores saves, progress, endings and settings', backupOk ? 'PASS' : 'FAIL', JSON.stringify({ meta: exp0.meta, exportUiLen: (exportUi || '').length, exportUiParsed, exportMsg, rejectMsg, afterReject, importMsg, afterImportRawMatches: afterImport.raw === exp0.exportedSave, afterImportProfileMatches: afterImport.profile === profileSentinel, afterImportEndingsMatches: afterImport.endings === endingsSentinel, afterImportVault: afterImport.vault, contDisabled: afterImport.contDisabled }));
     } catch (e) {
       rec(12, 'Portable offline save backup export/import integrity', 'FAIL', 'error: ' + String(e).slice(0, 300));
     } finally {

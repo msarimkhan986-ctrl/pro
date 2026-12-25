@@ -1469,6 +1469,7 @@ async function main() {
       const pgEndsBackup = Array.isArray(pgEndsRef) ? pgEndsRef.slice() : Object.assign({}, pgEndsRef || {});
       const out = {};
       try {
+        out.mode0 = mode0;
         out.version = k.version;
         out.btn = !!(document.getElementById('khlBtn') && document.getElementById('khlPBtn'));
         const opened = k.open();

@@ -627,11 +627,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       pauseVisible: !!document.querySelector('#pSave') && document.querySelector('#pSave').offsetParent !== null
     }));
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(950);
-    const fpsChip = await page.evaluate(() => {
+    const readFpsChip = () => page.evaluate(() => {
       const chip = document.getElementById('khdFpsChip');
       return { mode: window.__G && window.__G.mode, visible: !!(chip && getComputedStyle(chip).display !== 'none'), text: (chip || {}).textContent || '' };
     });
+    let fpsChip = await readFpsChip();
+    const fpsWaitStart = Date.now();
+    while (Date.now() - fpsWaitStart < 10000 && !(fpsChip.mode === 'play' && fpsChip.visible && /\d+\s*FPS/i.test(fpsChip.text))) {
+      await page.waitForTimeout(250);
+      fpsChip = await readFpsChip();
+    }
+    fpsChip.waitMs = Date.now() - fpsWaitStart;
     const vaultOk = !!(vault0.valid && (vault0.count >= 1 || forcedSnapshot) && vaultAfterButton.valid && vaultAfterButton.count >= 1 && /snapshot/i.test(snapshotMsg || '') && saveBefore && restored.raw === saveBefore && /restored/i.test(restored.msg || '') && restored.vault.valid);
     const settingsOk = !!(sensState.pref === 1.5 && sensState.stored === 1.5 && sensState.select === '1.5' && fpsPref.pref === true && fpsPref.stored === true && fpsPref.checked === true);
     const journalOk = !!(layerLoaded && inPause && launcherVisible && openState.open && openState.on && openState.ariaHidden === 'false' && openState.statsCount >= 7 && openState.journeyStats >= 10 && openState.journeyMissions === 6 && /Mission 1/i.test(openState.journeyText) && openState.journeyNow !== null && openState.launcherHidden && /controller/i.test(openState.padState) && closedState.open === false && closedState.on === false && closedState.pauseVisible && fpsChip.mode === 'play' && fpsChip.visible && /\d+\s*FPS/i.test(fpsChip.text));
@@ -1208,10 +1214,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         const t0 = performance.now(), tick0 = st3.ticks, time0 = Number(g.time) || 0;
         let frames = 0;
         await new Promise((resolve) => {
+          const maxWaitMs = 15000;
           function step() {
             frames++;
-            if (performance.now() - t0 < 1100) requestAnimationFrame(step);
-            else resolve();
+            const cur = k.refresh();
+            const elapsed = performance.now() - t0;
+            const ticksDelta = cur.ticks - tick0;
+            const gameDelta = (Number(g.time) || 0) - time0;
+            if ((elapsed >= 800 && frames >= 2 && ticksDelta >= 2 && gameDelta > 0.05) || elapsed >= maxWaitMs) resolve();
+            else requestAnimationFrame(step);
           }
           requestAnimationFrame(step);
         });

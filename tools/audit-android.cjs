@@ -1507,7 +1507,16 @@ async function main() {
         const t0 = performance.now(), tick0 = st3.ticks, time0 = Number(g.time) || 0;
         let frames = 0;
         await new Promise((resolve) => {
-          function step() { frames++; if (performance.now() - t0 < 1100) requestAnimationFrame(step); else resolve(); }
+          const maxWaitMs = 15000;
+          function step() {
+            frames++;
+            const cur = k.refresh();
+            const elapsed = performance.now() - t0;
+            const ticksDelta = cur.ticks - tick0;
+            const gameDelta = (Number(g.time) || 0) - time0;
+            if ((elapsed >= 800 && frames >= 2 && ticksDelta >= 2 && gameDelta > 0.05) || elapsed >= maxWaitMs) resolve();
+            else requestAnimationFrame(step);
+          }
           requestAnimationFrame(step);
         });
         const st4 = k.refresh();

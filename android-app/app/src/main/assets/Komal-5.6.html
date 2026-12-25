@@ -7981,6 +7981,7 @@ three/build/three.module.js:
 
 </script>
 <!-- KOMAL-CINEMATIC-END -->
+
 <!-- KOMAL-DIRECTORS-BEGIN -->
 <script id="komal-directors-layer">
 /*
@@ -8279,6 +8280,7 @@ three/build/three.module.js:
       if (r.optGrade) r.optGrade.checked = !!prefs.grade;
       savePrefs();
       applyFlags();
+      updateHud(S.g || window.__G);
       updateReadout();
     }
     S.sync = sync;

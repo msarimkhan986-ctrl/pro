@@ -7982,10 +7982,11 @@ three/build/three.module.js:
 </script>
 <!-- KOMAL-CINEMATIC-END -->
 
+
 <!-- KOMAL-DIRECTORS-BEGIN -->
 <script id="komal-directors-layer">
 /*
- * KOMAL HORROR 5.6 — Definitive Edition 2.6.0 "Director's Cut" offline layer.
+ * KOMAL HORROR 5.6 — Definitive Edition 2.6.1 "Director's Cut" offline layer.
  *
  * Purely additive and rollback-safe. Layered above Atmosphere+ (__KHX),
  * Definitive 2.2 (__KHD), Apex 2.3 (__KHA), Tactical 2.4 (__KHT) and
@@ -7997,6 +7998,9 @@ three/build/three.module.js:
  *  - AI Coach: plain-language next action for the live enemy state
  *  - Session Run Grade with best-grade memory
  *  - Preferences included in the checksum-protected profile backup allowlist
+ *  - Keyboard/accessibility-safe settings dialog, focus trap and focus restore
+ *  - Background tab/WebView timer pause for battery and stability
+ *  - Automatic recovery from malformed preference data
  *
  * Public API: window.__KHL
  */
@@ -8004,7 +8008,7 @@ three/build/three.module.js:
   'use strict';
   if (window.__KHL && window.__KHL.version) return;
 
-  var VERSION = '2.6.0';
+  var VERSION = '2.6.1';
   var PREF_KEY = 'komal-directors-prefs-v1';
   var BEST_KEY = 'komal-directors-best-v1';
   var DEFAULTS = { tracker: true, vitals: true, coach: true, grade: true };
@@ -8041,6 +8045,9 @@ three/build/three.module.js:
   var S = {
     open: false,
     ticks: 0,
+    prefsRecovered: false,
+    panelReturnFocus: null,
+    timer: null,
     errors: 0,
     lastErr: '',
     g: null,
@@ -8060,14 +8067,23 @@ three/build/three.module.js:
   function loadPrefs() {
     var p = Object.assign({}, DEFAULTS);
     try {
-      var raw = JSON.parse(localStorage.getItem(PREF_KEY) || '{}') || {};
-      Object.keys(DEFAULTS).forEach(function (k) {
-        if (typeof raw[k] === 'boolean') p[k] = raw[k];
-      });
-    } catch (_) {}
+      var stored = localStorage.getItem(PREF_KEY);
+      if (stored !== null && stored !== '') {
+        var raw = JSON.parse(stored);
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('invalid prefs');
+        Object.keys(DEFAULTS).forEach(function (k) {
+          if (typeof raw[k] === 'boolean') p[k] = raw[k];
+        });
+      }
+    } catch (_) {
+      S.prefsRecovered = true;
+    }
     return p;
   }
   var prefs = loadPrefs();
+  if (S.prefsRecovered) {
+    try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch (_) {}
+  }
   function savePrefs() {
     try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch (_) {}
   }
@@ -8126,6 +8142,8 @@ three/build/three.module.js:
     '#khlPanel input[type=checkbox]:checked{background:#8b4b2d;border-color:#e1ab6d}',
     '#khlPanel input[type=checkbox]:checked:after{transform:translateX(19px);background:#ffe3b7}',
     '#khlPanel button.kbtn{background:#18100d;color:#f1dfbf;border:1px solid rgba(235,190,125,.34);border-radius:6px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer}',
+    '#khlPanel button.kbtn:focus-visible,#khlPanel input[type=checkbox]:focus-visible{outline:2px solid #ffd899;outline-offset:3px}',
+    '@media(prefers-reduced-motion:reduce){#khlHud,#khlPanel input[type=checkbox],#khlPanel input[type=checkbox]:after{transition:none!important}}',
     '#khlPanel .kactions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;margin-top:18px;padding-top:14px;border-top:1px solid rgba(230,190,130,.14)}',
     '#khlPanel button.kclose{background:linear-gradient(180deg,#7e3726,#512318);border-color:#c47852;color:#fff5e4;padding:10px 24px;letter-spacing:.08em;text-transform:uppercase}',
     '#khlPanel .kstatus{margin-top:10px;color:#9f8d78;font-size:11px;line-height:1.45}',
@@ -8237,6 +8255,7 @@ three/build/three.module.js:
 
     var panel = document.createElement('div');
     panel.id = 'khlPanel';
+    panel.setAttribute('aria-hidden', 'true');
     panel.innerHTML = panelMarkup();
     document.body.appendChild(panel);
 
@@ -8292,10 +8311,21 @@ three/build/three.module.js:
     if (r.close) r.close.onclick = closePanel;
     panel.addEventListener('click', function (ev) { if (ev.target === panel) closePanel(); });
     document.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Escape' && S.open) {
+      if (!S.open) return;
+      if (ev.key === 'Escape') {
         ev.preventDefault();
         ev.stopPropagation();
         closePanel();
+        return;
+      }
+      if (ev.key === 'Tab') {
+        var list = focusableInPanel(S.refs.panel);
+        if (!list.length) { ev.preventDefault(); return; }
+        var at = list.indexOf(document.activeElement);
+        var next = at < 0 ? (ev.shiftKey ? list.length - 1 : 0) : (at + (ev.shiftKey ? -1 : 1) + list.length) % list.length;
+        ev.preventDefault();
+        ev.stopPropagation();
+        try { list[next].focus(); } catch (_) {}
       }
     }, true);
     S.g = window.__G || null;
@@ -8349,7 +8379,6 @@ three/build/three.module.js:
       if (r.coach.textContent !== co.text) r.coach.textContent = co.text;
       r.coach.className = co.cls;
     }
-    updateReadout();
   }
 
   function updateReadout() {
@@ -8384,7 +8413,8 @@ three/build/three.module.js:
         'Run Grade: ' + grade.letter + ' (' + grade.score + '/100) · deaths ' + grade.deaths + ' · chases ' + grade.chases + ' · best ' + best,
         'Preferences: tracker ' + (prefs.tracker ? 'on' : 'off') + ' · vitals ' + (prefs.vitals ? 'on' : 'off') +
           ' · coach ' + (prefs.coach ? 'on' : 'off') + ' · grade ' + (prefs.grade ? 'on' : 'off'),
-        'Offline layer v' + VERSION + ' · ticks ' + S.ticks + ' · errors ' + S.errors
+        (S.prefsRecovered ? 'Recovered invalid settings safely. ' : '') +
+          'Offline layer v' + VERSION + ' · ticks ' + S.ticks + ' · errors ' + S.errors
       ];
       if (r.readout.textContent !== out.join('\n')) r.readout.textContent = out.join('\n');
     }
@@ -8396,18 +8426,40 @@ three/build/three.module.js:
     });
   }
 
+  function focusableInPanel(panel) {
+    if (!panel) return [];
+    return Array.prototype.filter.call(
+      panel.querySelectorAll('button:not([disabled]),input:not([disabled]),[href],[tabindex]:not([tabindex="-1"])'),
+      function (el) { return el.offsetParent !== null; }
+    );
+  }
   function openPanel() {
     if (!S.refs.panel) return;
+    if (!S.open) S.panelReturnFocus = document.activeElement;
     S.open = true;
     S.refs.panel.classList.add('on');
+    S.refs.panel.setAttribute('aria-hidden', 'false');
     applyFlags();
     S.sync();
+    var first = S.refs.optTracker || S.refs.close || focusableInPanel(S.refs.panel)[0];
+    if (first && typeof first.focus === 'function') {
+      try { first.focus({ preventScroll: true }); } catch (_) { try { first.focus(); } catch (_) {} }
+    }
     updateReadout();
   }
   function closePanel() {
+    if (!S.open) return;
     S.open = false;
-    if (S.refs.panel) S.refs.panel.classList.remove('on');
+    if (S.refs.panel) {
+      S.refs.panel.classList.remove('on');
+      S.refs.panel.setAttribute('aria-hidden', 'true');
+    }
     applyFlags();
+    var back = S.panelReturnFocus;
+    S.panelReturnFocus = null;
+    if (back && back !== document.body && typeof back.focus === 'function' && document.contains(back)) {
+      try { back.focus({ preventScroll: true }); } catch (_) {}
+    }
   }
   function resetPrefs() {
     prefs = Object.assign({}, DEFAULTS);
@@ -8425,6 +8477,7 @@ three/build/three.module.js:
   }
 
   function tick() {
+    if (document.hidden) return;
     var g = window.__G;
     S.g = g || S.g;
     S.ticks++;
@@ -8474,6 +8527,14 @@ three/build/three.module.js:
       },
       panelVisible: !!(panel && panel.classList.contains('on')),
       panelText: panel ? panel.innerText : '',
+      prefsRecovered: !!S.prefsRecovered,
+      backgroundPaused: !!document.hidden,
+      accessibility: {
+        dialogRole: !!(panel && panel.querySelector && panel.querySelector('[role="dialog"]')),
+        ariaHidden: panel ? panel.getAttribute('aria-hidden') : null,
+        focusInside: !!(panel && document.activeElement && panel.contains(document.activeElement)),
+        focusedId: document.activeElement ? (document.activeElement.id || document.activeElement.tagName) : ''
+      },
       errors: S.errors,
       ticks: S.ticks,
       lastError: S.lastErr
@@ -8505,7 +8566,15 @@ three/build/three.module.js:
     if (S.g && S.g.stats) S.deathsAtStart = Number(S.g.stats.deaths) || 0;
     applyFlags();
     tick();
-    window.setInterval(tick, 250);
+    S.timer = window.setInterval(tick, 250);
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        if (S.timer) { window.clearInterval(S.timer); S.timer = null; }
+      } else if (!S.timer) {
+        tick();
+        S.timer = window.setInterval(tick, 250);
+      }
+    });
   }
 
   if (document.body) init();

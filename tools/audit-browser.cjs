@@ -1349,8 +1349,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         try { const b = JSON.parse(window.__KHD.exportBackup()); inBackup = Object.keys(b.entries || {}).indexOf(k.prefKey) >= 0; } catch (_) {}
         out.stored = stored; out.inBackup = inBackup;
         const frames0 = k.status().governor.frames;
-        await new Promise((resolve) => setTimeout(resolve, 1300));
-        const stt = k.refresh();
+        let stt = k.refresh();
+        const waitStart = performance.now();
+        while (performance.now() - waitStart < 10000 && !(stt.governor.frames - frames0 > 0 && stt.governor.samples > 0)) {
+          await new Promise((resolve) => setTimeout(resolve, 250));
+          stt = k.refresh();
+        }
         out.telemetry = { frames: stt.governor.frames - frames0, samples: stt.governor.samples, fps: stt.governor.fps, p95Ms: stt.governor.p95Ms, low1: stt.governor.low1, ticks: stt.ticks };
         out.readout = readout.slice(0, 560);
         out.panelText = panelText.slice(0, 900);

@@ -3,8 +3,7 @@ name: Build Komal Horror 5.6 APK (offline WebView)
 # Builds android-app/ with Gradle into a self-signed, installable debug APK on
 # GitHub's Android runner and attaches it as a downloadable artifact.
 # Trigger manually from the Actions tab (Run workflow) or automatically by
-# Audit revision: capture full Ultimate panel text for T18.
-# pushing a change under android-app/.
+# pushing a change under android-app/ or the bundled game/upgrade source.
 #
 # The Android SDK, platform 35 and build-tools 35.0.0 come from the
 # ubuntu-latest runner image itself (no third-party SDK setup action needed).
@@ -14,7 +13,10 @@ on:
   push:
     paths:
       - "android-app/**"
+      - "Komal-5.6.html"
+      - "upgrade/**"
       - "tools/audit-android.cjs"
+      - "tools/apply-komal-*.py"
       - ".github/workflows/build-android-apk.yml"
 
 permissions:
@@ -28,7 +30,7 @@ env:
   # Immutable original upload/backup: never edited, verified independently on every build.
   BACKUP_GAME_SHA256: "3017b12e07364ec165a27526224970b17fe70cf789ea9c196f9a6cdd01d634de"
   # Current patched working game (Komal-5.6.html); must match the bundled APK asset.
-  GAME_SHA256: "f896096499381b6b2263edf2907e677e95dbbe0bb66a3440bc5cdff5f441bdb0"
+  GAME_SHA256: "15e52ed5a805e782f2037cfbf11ec88f8fbe61235ce22cafac1e2e2767776a7b"
 
 jobs:
   build-apk:

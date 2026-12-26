@@ -27,7 +27,8 @@
     'komal-tactical-prefs-v1': true,
     'komal-cinematic-prefs-v1': true,
     'komal-directors-prefs-v1': true,
-    'komal-ascendant-prefs-v1': true
+    'komal-ascendant-prefs-v1': true,
+    'komal-ultimate-prefs-v1': true
   };
   var PROFILE_KEY_LIMIT = 96;
   var PROFILE_SIZE_LIMIT = 1200000;

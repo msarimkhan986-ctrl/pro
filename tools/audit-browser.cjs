@@ -1658,7 +1658,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       cRun.open && cRun.open.panelOpen === true && cRun.open.classOpen === true && cRun.open.ariaHidden === 'false' &&
       cRun.open.role === true && cRun.open.focusInside === true &&
       /Crown 2\.9\.0/.test(cRun.open.panelText) && /Save Library/.test(cRun.open.panelText) &&
-      /Difficulty preset/.test(cRun.open.panelText) && /Horror stinger cues/.test(cRun.open.panelText) && /Test cue/.test(cRun.open.panelText) &&
+      /Difficulty preset/.test(cRun.open.panelText) && /Horror stinger cues/.test(cRun.open.panelText) && /Stinger test/.test(cRun.open.panelText) &&
       cRun.closed && cRun.closed.panelOpen === false && cRun.closed.ariaHidden === 'true' &&
       cRun.slots && cRun.slots.save1 === true && cRun.slots.save2 === true && cRun.slots.slot1Valid === true &&
       cRun.slots.hasChecksum === true && cRun.slots.saveKeyPresent === true &&

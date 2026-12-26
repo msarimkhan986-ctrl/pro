@@ -1944,7 +1944,7 @@ async function main() {
       c19.open && c19.open.panelOpen === true && c19.open.classOpen === true && c19.open.ariaHidden === 'false' &&
       c19.open.role === true && c19.open.focusInside === true &&
       c19.open.panelText.indexOf('Crown 2.9.0') >= 0 && c19.open.panelText.indexOf('Save Library') >= 0 &&
-      c19.open.panelText.indexOf('Difficulty preset') >= 0 && c19.open.panelText.indexOf('Horror stinger cues') >= 0 && c19.open.panelText.indexOf('Test cue') >= 0 &&
+      c19.open.panelText.indexOf('Difficulty preset') >= 0 && c19.open.panelText.indexOf('Horror stinger cues') >= 0 && c19.open.panelText.indexOf('Stinger test') >= 0 &&
       c19.closed && c19.closed.panelOpen === false && c19.closed.ariaHidden === 'true' &&
       c19.slots && c19.slots.save1 === true && c19.slots.save2 === true && c19.slots.slot1Valid === true && c19.slots.hasChecksum === true && c19.slots.saveKeyPresent === true &&
       c19.badRestore && c19.badRestore.ok === false && c19.badRestore.rejected === true && c19.badRestore.slot2Valid === false &&

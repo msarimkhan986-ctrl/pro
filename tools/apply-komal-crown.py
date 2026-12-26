@@ -7,6 +7,7 @@ marked inline script is placed immediately before </body> in the web source and
 the Android asset.
 """
 from pathlib import Path
+import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,25 +36,28 @@ def strip_block(html: str) -> str:
 
 
 def ensure_allowlist(text: str, label: str) -> str:
-    if "'komal-crown-prefs-v1': true" in text:
-        return text
-    candidates = [
-        "    'komal-ultimate-prefs-v1': true\n  };",
-        "    'komal-ascendant-prefs-v1': true\n  };",
-    ]
-    marker = next((m for m in candidates if m in text), None)
-    if marker is None:
+    """Normalize the exact-profile allowlist block and add Crown keys.
+
+    Works even if an earlier edit left entries without commas: keys are
+    extracted individually and rewritten as one valid comma-separated block.
+    """
+    marker = "'komal-ascendant-prefs-v1': true"
+    start = text.find(marker)
+    if start < 0:
         raise SystemExit(f"ERROR: profile allowlist marker not found in {label}")
-    closing = "  };"
-    head = marker[:-len(closing)].rstrip("\n")
-    if head.rstrip().endswith(","):
-        head = head.rstrip()
-    else:
-        head = head.rstrip() + ","
-    extra = "".join(f"    '{key}': true\n" for key in NEW_KEYS)
-    replacement = head + "\n" + extra + closing
-    print(f"ALLOWLIST UPDATED: {label}")
-    return text.replace(marker, replacement, 1)
+    stop = text.find("\n  };", start)
+    if stop < 0:
+        raise SystemExit(f"ERROR: profile allowlist end not found in {label}")
+    block = text[start:stop]
+    keys = re.findall(r"'([^']+)'\s*:\s*true", block)
+    for key in NEW_KEYS:
+        if key not in keys:
+            keys.append(key)
+    normalized = ",\n".join(f"    '{key}': true" for key in keys)
+    updated = text[:start] + normalized + text[stop:]
+    if updated != text:
+        print(f"ALLOWLIST UPDATED: {label}")
+    return updated
 
 
 def inject(html: str, js: str) -> str:

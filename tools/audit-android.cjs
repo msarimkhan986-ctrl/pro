@@ -756,10 +756,49 @@ async function main() {
   if (!wsUrl) throw new Error('WebView devtools target not found after retry (' + lastState + '; is the APK debuggable and running?)');
   console.log('connected to WebView target:', wsUrl);
 
-  const requests = [], failed = [], pageErrors = [], consoleErrors = [], consoleWarnings = [], crashes = [];
+  const requests = [], failed = [], reloadAborts = [], pageErrors = [], consoleErrors = [], consoleWarnings = [], crashes = [];
+  const inflightRequests = new Map();
+  const reloadWindows = [];
+  const beginAuditReload = () => {
+    const w = { at: Date.now(), inflight: new Set(inflightRequests.keys()) };
+    reloadWindows.push(w);
+    console.log('AUDIT_RELOAD_BEGIN inflight=' + w.inflight.size);
+    return w;
+  };
   const attachListeners = (c) => {
-    c.on('Network.requestWillBeSent', (p) => requests.push(p.request && p.request.url));
-    c.on('Network.loadingFailed', (p) => failed.push((p.errorText || 'failed') + (p.blockedReason ? ' blocked=' + p.blockedReason : '')));
+    c.on('Network.requestWillBeSent', (p) => {
+      const url = p.request && p.request.url;
+      requests.push(url);
+      if (p.requestId) inflightRequests.set(p.requestId, { url: url || '', type: p.type || '' });
+    });
+    c.on('Network.loadingFinished', (p) => {
+      if (p.requestId) inflightRequests.delete(p.requestId);
+    });
+    c.on('Network.loadingFailed', (p) => {
+      const meta = p.requestId ? inflightRequests.get(p.requestId) : null;
+      if (p.requestId) inflightRequests.delete(p.requestId);
+      const err = p.errorText || 'failed';
+      const type = p.type || (meta && meta.type) || '';
+      const url = (meta && meta.url) || '';
+      const detail = err + (p.blockedReason ? ' blocked=' + p.blockedReason : '') +
+        (url ? ' :: ' + url.slice(0, 160) : '') + (type ? ' [' + type + ']' : '');
+      // Only audit-initiated Page.reload navigation aborts are expected. A
+      // missing asset yields ERR_FILE_NOT_FOUND / ERR_ACCESS_DENIED and still fails.
+      let expectedReloadAbort = false;
+      if (err === 'net::ERR_ABORTED' && !p.blockedReason) {
+        const isDocument = type === 'Document' || /\.html(?:[?#]|$)/i.test(url);
+        for (const w of reloadWindows) {
+          if (Date.now() - w.at > 180000) continue;
+          if ((p.requestId && w.inflight.has(p.requestId)) || isDocument) { expectedReloadAbort = true; break; }
+        }
+      }
+      if (expectedReloadAbort) {
+        reloadAborts.push(detail);
+        console.log('AUDIT_RELOAD_ABORT ' + detail);
+      } else {
+        failed.push(detail);
+      }
+    });
     c.on('Runtime.exceptionThrown', (p) => {
       const d = p.exceptionDetails || {};
       pageErrors.push(String((d.exception && d.exception.description) || d.text || '').slice(0, 400));
@@ -807,6 +846,7 @@ async function main() {
   // Reload so instrumentation, console and network capture cover the full boot.
   console.log('stage=4 reloading game page at ' + new Date().toISOString());
   const t0 = Date.now();
+  beginAuditReload();
   await cdp.send('Page.reload', { ignoreCache: true }, 30000);
 
   const waitFor = async (fnExpr, timeoutMs, label) => {
@@ -1256,6 +1296,7 @@ async function main() {
     const preReload = await cdp.evaluate("(() => { const raw = localStorage.getItem('aakhri-saans-save-1'); return { len: raw ? raw.length : 0, stored: !!raw }; })()", true, 30000);
     await cdp.evaluate("window.__auditPreReload = Date.now()", true, 10000);
     console.log('save persisted before reload: ' + JSON.stringify(preReload));
+    beginAuditReload();
     await cdp.send('Page.reload', { ignoreCache: true }, 10000);
     await sleep(1500);
     // The software-rendered emulator can keep the WebView main thread busy long enough
@@ -1690,7 +1731,8 @@ async function main() {
   const nonLocal = requests.filter((u) => u && !u.startsWith('file://') && !u.startsWith('data:') && !u.startsWith('blob:') && !u.startsWith('about:'));
   rec(9, 'No network/external requests in Android WebView', nonLocal.length === 0 ? 'PASS' : 'FAIL',
     `nonFileRequests=${nonLocal.length} ${JSON.stringify(nonLocal.slice(0, 5))} all=${requests.length}`);
-  rec(10, 'No failed resource loads / missing assets', failed.length === 0 ? 'PASS' : 'FAIL', `failed=${failed.length} ${JSON.stringify(failed.slice(0, 5))}`);
+  rec(10, 'No failed resource loads / missing assets', failed.length === 0 ? 'PASS' : 'FAIL',
+    `failed=${failed.length} ${JSON.stringify(failed.slice(0, 5))} expectedReloadAborts=${reloadAborts.length} ${JSON.stringify(reloadAborts.slice(0, 3))}`);
   rec(10, 'No uncaught JavaScript errors', pageErrors.length === 0 ? 'PASS' : 'FAIL', `pageErrors=${pageErrors.length} ${JSON.stringify(pageErrors.slice(0, 3))}`);
   rec(10, 'No console errors', consoleErrors.length === 0 ? 'PASS' : 'FAIL', `consoleErrors=${consoleErrors.length} ${JSON.stringify(consoleErrors.slice(0, 5))}`);
   rec(10, 'No WebView renderer crash', crashes.length === 0 ? 'PASS' : 'FAIL', JSON.stringify(crashes));

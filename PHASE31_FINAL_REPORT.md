@@ -3,8 +3,8 @@
 Date: 2026-12-26
 Build: Definitive Edition 2.9.1 — "Final Polish" (additive layer on 2.9.0 "Crown")
 Repository branch: `appjet`
-Verified CI commit: `5bd2194a82b9d0f5fda98985e3f6a2b5c254416a`
-Verified game source SHA-256: `15e52ed5a805e782f2037cfbf11ec88f8fbe61235ce22cafac1e2e2767776a7b`
+Verified CI commit: `9a56adf0b4d695dab2ce9669778e8da76da31664`
+Verified game source SHA-256: `b12b230fccef106568a6036d286e1302adf5eada82194deee81f0e53ce1edfaf`
 
 ## What was completed in this phase
 
@@ -20,13 +20,19 @@ Verified game source SHA-256: `15e52ed5a805e782f2037cfbf11ec88f8fbe61235ce22cafa
   - `android-app/app/build.gradle` reads optional `signing.properties` or `KOMAL_RELEASE_STORE_FILE`, `KOMAL_RELEASE_STORE_PASSWORD`, `KOMAL_RELEASE_KEY_ALIAS`, `KOMAL_RELEASE_KEY_PASSWORD`.
   - The GitHub Actions workflow decodes an optional private keystore only on the runner, builds the release APK when configured, cleans ephemeral signing material, and otherwise falls back to the installable self-signed debug APK.
   - Required GitHub repository secrets for a private-signed release APK (names only; no values stored here): `KOMAL_RELEASE_KEYSTORE_BASE64`, `KOMAL_RELEASE_KEYSTORE_PASSWORD`, `KOMAL_RELEASE_KEY_ALIAS`, `KOMAL_RELEASE_KEY_PASSWORD`.
-- Pinned the Android CI workflow to the 2.9.1 game hash and added game/upgrade path triggers; corrected the workflow comment typo.
+- Pinned the Android CI workflow to the 2.9.1 game hash and added game/upgrade path triggers; corrected the workflow comment typo. Re-pinned the hash after the final hardening fixes to `b12b230fccef106568a6036d286e1302adf5eada82194deee81f0e53ce1edfaf`.
+- **Follow-up hardening completed in this pass**:
+  - Removed a dead duplicate mission-check block in `upgrade/komal-crown-3.1.js` that shadowed the intended objective checks.
+  - Fixed an inverted boolean in the mission-brief keyword matcher and aligned the keyword table to the current mission guide hints, so each mission receives a matching fallback brief.
+  - Strengthened `auditCampaign` to require all six missions to have distinct, matched objectives, exact full-state restoration, and ending restore/journal updates; `runQA` now requires observed live frames and DOM nodes.
+  - Tightened browser T21 and Android T20 to assert objective match/distinctness and state restoration; browser T18 now polls up to 10s for real telemetry samples under slow software rendering without weakening assertions.
 
 ## Browser verification
 
 - Command: `node tools/audit-browser.cjs`
-- Result: **AUDIT RESULT: ALL PASSED — 0 failing checks**, including **T20 Crown 2.9.0** and **T21 Final Polish 2.9.1**.
-- T21 verified: version `2.9.1`, menu/pause launchers, accessible dialog focus/close, six-mission snapshot, ending audit (`good` + `secret` journey updated), audio polish running with cue + convolver + pan support, profile output, QA API call passed, and prefs reset.
+- Result: **AUDIT RESULT: ALL PASSED — 0 failing checks** (revision 36), including **T20 Crown 2.9.0** and **T21 Final Polish 2.9.1**.
+- T21 verified after hardening: version `2.9.1`, menu/pause launchers, accessible dialog focus/close, six-mission snapshot with all six objectives matched and distinct, ending audit (`good` + `secret` journey updated), exact full-state restoration, audio polish running with cue + convolver + pan support, profile output, QA API call passed with observed live frames and DOM nodes, and prefs reset.
+- T18 verified real frame telemetry was observed (`frames` and `samples` both nonzero) after polling under SwiftShader.
 - Offline/error checks: `nonFileRequests=0`, failed resources `0`, page errors `0`, console errors `0`, renderer crash none.
 - Browser engine was headless software WebGL (SwiftShader); its low FPS/profile numbers are **not** real-device performance evidence.
 
@@ -37,12 +43,12 @@ Verified game source SHA-256: `15e52ed5a805e782f2037cfbf11ec88f8fbe61235ce22cafa
 
 ## Android verification (real Android emulator CI)
 
-- GitHub Actions run: **51982276902** — **SUCCESS**
-  - `build-apk`: SUCCESS (17:25:27–17:27:04 UTC)
-  - `emulator-audit`: SUCCESS (17:27:10–17:32:07 UTC)
-- Release report `ANDROID_EMULATOR_AUDIT.txt` downloaded and checked: **30 PASS / 0 FAIL** (file size 48,073 bytes, SHA-256 `56699be711958f9de7785061823ac889efd0d7013f91e2fc8acc33916a56e186`).
+- GitHub Actions run: **51986338108** — **SUCCESS**
+  - `build-apk`: SUCCESS (17:59:37–18:01:45 UTC)
+  - `emulator-audit`: SUCCESS (18:01:51–18:06:56 UTC)
+- Release report `ANDROID_EMULATOR_AUDIT.txt` downloaded and checked: **30 PASS / 0 FAIL** (file size 48,052 bytes, SHA-256 `edbad8c4fd038c86bc42f41801647aa0305dd4b3d949b9920da8adff0af0b422`).
 - Device: Android API 34 (x86_64) emulator; WebView loaded the game offline from the installed fresh APK.
-- `ANDROID_EMULATOR_PREFLIGHT.txt` confirms APK hash `ed83925284a4176281d868264a56c5178873c0f52c237cfe6c161b54de43cc0a`.
+- `ANDROID_EMULATOR_PREFLIGHT.txt` confirms APK hash `7678b23d6a9ab1cff838477652e31464088734f56456797a1066865bad09e03e`.
 
 ### Key Android PASS evidence
 
@@ -53,7 +59,7 @@ Verified game source SHA-256: `15e52ed5a805e782f2037cfbf11ec88f8fbe61235ce22cafa
 - **T8 Save/Continue:** save persists across WebView reload; Continue restores position.
 - **T9 Offline/network:** no network/external requests in Android WebView.
 - **T10 Stability/assets:** no failed resource loads, no uncaught JS errors, no console errors, no WebView renderer crash, app process alive, no fatal/crash logcat entries.
-- **T20 Final Polish 2.9.1:** works offline on Android emulator — version `2.9.1`, profile collected, six-mission campaign audit scored, endings audit (`good` + `secret` journey updated), accessible dialog focus/aria state, audio cue engine ready with convolver and pan support, QA call passed.
+- **T20 Final Polish 2.9.1:** works offline on Android emulator — version `2.9.1`, profile collected, six-mission campaign audit scored with matched/distinct objectives and full restore, endings audit (`good` + `secret` journey updated), accessible dialog focus/aria state, audio cue engine ready with convolver and pan support, QA call passed.
 - Existing layers **T12 Definitive 2.2, T13 Apex, T14 Tactical, T15 Cinematic, T16 Director's Cut, T17 Ascendant, T18 Ultimate, T19 Crown** also recorded PASS in the same emulator run.
 
 ## Final APK artifact
@@ -62,10 +68,10 @@ Verified game source SHA-256: `15e52ed5a805e782f2037cfbf11ec88f8fbe61235ce22cafa
 - Release: `komal-horror-5.6-apk`
 - Direct download:
   `https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/Komal-Horror-5.6-debug.apk`
-- Size: **3,809,778 bytes**
-- SHA-256: **ed83925284a4176281d868264a56c5178873c0f52c237cfe6c161b54de43cc0a** (downloaded and re-hashed locally; matches preflight and release digest)
-- Embedded `assets/Komal-5.6.html` SHA-256: **15e52ed5a805e782f2037cfbf11ec88f8fbe61235ce22cafac1e2e2767776a7b** (working source and Android asset are byte-identical)
-- Release asset updated: 2026-12-26T17:26:57Z
+- Size: **3,810,138 bytes**
+- SHA-256: **7678b23d6a9ab1cff838477652e31464088734f56456797a1066865bad09e03e** (downloaded and re-hashed locally; matches preflight and release digest)
+- Embedded `assets/Komal-5.6.html` SHA-256: **b12b230fccef106568a6036d286e1302adf5eada82194deee81f0e53ce1edfaf** (working source and Android asset are byte-identical)
+- Verified download: 2026-12-26T18:09Z from the GitHub release asset
 - Signing status: **debug/self-signed** because the optional private keystore secrets were not configured. The workflow is ready to build a private-signed release APK once those GitHub secrets are added.
 
 ## Preserved originals and source
@@ -73,7 +79,7 @@ Verified game source SHA-256: `15e52ed5a805e782f2037cfbf11ec88f8fbe61235ce22cafa
 - Original uploaded backup remains unchanged: `backups/komal-horror-5.6-source/Komal-5.6.html`
   - SHA-256 `3017b12e07364ec165a27526224970b17fe70cf789ea9c196f9a6cdd01d634de`
 - Working and Android-embedded game are identical:
-  - SHA-256 `15e52ed5a805e782f2037cfbf11ec88f8fbe61235ce22cafac1e2e2767776a7b`
+  - SHA-256 `b12b230fccef106568a6036d286e1302adf5eada82194deee81f0e53ce1edfaf`
 
 ## Honest rating
 

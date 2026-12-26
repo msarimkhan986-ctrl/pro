@@ -1628,7 +1628,7 @@ async function main() {
         const stt = k.refresh();
         out.telemetry = { frames: stt.governor.frames - frames0, samples: stt.governor.samples, fps: stt.governor.fps, p95Ms: stt.governor.p95Ms, low1: stt.governor.low1, ticks: stt.ticks };
         out.readout = readout.slice(0, 560);
-        out.panelText = panelText.slice(0, 360);
+        out.panelText = panelText.slice(0, 900);
       } finally {
         try {
           g.m = save.m; g.day = save.day; m.state = save.state;

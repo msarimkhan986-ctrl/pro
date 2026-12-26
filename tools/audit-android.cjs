@@ -1823,6 +1823,144 @@ async function main() {
     rec(18, 'Definitive 2.8.0 Ultimate Android WebView verification', 'FAIL', 'error: ' + String(e).slice(0, 400));
   }
 
+  // ---------- T19: Definitive 2.9.0 Crown (save library, difficulty presets, stingers, accessible dialog) ----------
+  console.log('stage=10d T19 Crown at ' + new Date().toISOString());
+  try {
+    let pre19Mode = await cdp.evaluate("(() => window.__G ? window.__G.mode : null)()", true, 30000).catch(() => null);
+    if (pre19Mode !== 'play') {
+      await tap('#pRes').catch(() => {});
+      await sleep(300);
+      pre19Mode = await cdp.evaluate("(() => window.__G ? window.__G.mode : null)()", true, 30000).catch(() => null);
+      if (pre19Mode !== 'play') { await adb(['shell', 'input', 'keyevent', '4']).catch(() => {}); await sleep(350); }
+    }
+    const c19 = await cdp.evaluate(`(async () => {
+      const k = window.__KHF || window.__KHR, g = window.__G;
+      const out = {};
+      if (!k || !g) return { err: 'missing-crown-or-game' };
+      out.mode0 = g.mode;
+      out.version = k.version;
+      out.prefKey = k.status().prefKey;
+      out.menuButton = !!document.getElementById('khrBtn');
+      out.pauseButton = !!document.getElementById('khrPBtn');
+      const save = {
+        m: g.m, day: g.day, state: g.mon ? g.mon.state : null,
+        diff: g.diff ? JSON.parse(JSON.stringify(g.diff)) : null,
+        hp: g.p ? g.p.hp : null, batt: g.p ? g.p.batt : null,
+        hide: g.p ? g.p.hide : undefined,
+        pos: g.p && g.p.pos ? { x: g.p.pos.x, z: g.p.pos.z } : null
+      };
+      const origSave = localStorage.getItem('aakhri-saans-save-1');
+      const origOpts = localStorage.getItem('aakhri-saans-opts-1');
+      try {
+        for (let n = 1; n <= 3; n++) k.deleteSlot(n);
+        k.resetPrefs();
+        const opened = k.open();
+        const panel = document.getElementById('khrCard');
+        out.open = {
+          panelOpen: opened.panelOpen,
+          classOpen: !!(panel && panel.classList.contains('on')),
+          ariaHidden: panel ? panel.getAttribute('aria-hidden') : null,
+          role: !!(panel && panel.querySelector('[role="dialog"]')),
+          focusInside: !!(panel && document.activeElement && panel.contains(document.activeElement)),
+          panelText: panel ? panel.innerText.slice(0, 700) : ''
+        };
+        k.close();
+        out.closed = { panelOpen: k.status().panelOpen, ariaHidden: panel ? panel.getAttribute('aria-hidden') : null };
+        try { if (typeof g.save === 'function') g.save(); } catch (_) {}
+        const saved1 = k.saveSlot(1);
+        const saved2 = k.saveSlot(2);
+        const slot1 = JSON.parse(localStorage.getItem('komal-crown-slot-1') || 'null');
+        const slotStatus = k.status().slots;
+        out.slots = {
+          save1: saved1.ok, save2: saved2.ok,
+          slot1Valid: !!(slotStatus[0] && slotStatus[0].valid),
+          slot1Meta: slotStatus[0] && slotStatus[0].meta,
+          hasChecksum: !!(slot1 && typeof slot1.sum === 'string' && slot1.sum.length > 3),
+          saveKeyPresent: k.status().saveKeyPresent
+        };
+        const env2 = JSON.parse(localStorage.getItem('komal-crown-slot-2') || 'null');
+        if (env2 && env2.data) { env2.data.tampered = true; localStorage.setItem('komal-crown-slot-2', JSON.stringify(env2)); }
+        const bad = k.restoreSlot(2);
+        out.badRestore = {
+          ok: bad.ok, rejected: !!bad.reason,
+          slot2Valid: !!(k.status().slots[1] && k.status().slots[1].valid)
+        };
+        localStorage.setItem('aakhri-saans-save-1', '{"mock":true}');
+        const restored = k.restoreSlot(1);
+        out.restore = {
+          ok: restored.ok, continueEnabled: restored.continueEnabled,
+          matches: slot1 ? localStorage.getItem('aakhri-saans-save-1') === JSON.stringify(slot1.data) : false
+        };
+        let backupKeys = [];
+        try { backupKeys = Object.keys((JSON.parse(window.__KHD.exportBackup()) || {}).entries || {}); } catch (_) {}
+        out.inBackup = {
+          prefs: backupKeys.indexOf(k.status().prefKey) >= 0,
+          slot1: backupKeys.indexOf('komal-crown-slot-1') >= 0,
+          slot3: backupKeys.indexOf('komal-crown-slot-3') >= 0
+        };
+        const rel = k.setDifficulty('relaxed');
+        const bal = k.setDifficulty('balanced');
+        const ngt = k.setDifficulty('nightmare');
+        out.difficulty = {
+          relaxed: rel.prefs.difficulty, balanced: bal.prefs.difficulty, nightmare: ngt.prefs.difficulty,
+          relDmg: rel.difficulty.current && rel.difficulty.current.dmg,
+          balDmg: bal.difficulty.current && bal.difficulty.current.dmg,
+          ngtDmg: ngt.difficulty.current && ngt.difficulty.current.dmg,
+          relOpts: rel.difficulty.storedOptsDiff, ngtOpts: ngt.difficulty.storedOptsDiff
+        };
+        const cue = k.testCue();
+        const st = k.status().stingers;
+        out.stingers = { ok: cue.ok, cues: cue.cues, statusCues: st.cues, lastCue: st.lastCue, error: cue.error || st.error || null };
+        k.setPrefs({ stingers: false });
+        let storedPrefs = null;
+        try { storedPrefs = JSON.parse(localStorage.getItem(k.status().prefKey) || 'null'); } catch (_) {}
+        const restoredPrefs = k.resetPrefs();
+        out.prefs = {
+          storedOff: !!(storedPrefs && storedPrefs.stingers === false),
+          resetDifficulty: restoredPrefs.prefs.difficulty,
+          resetStingers: restoredPrefs.prefs.stingers
+        };
+      } finally {
+        try {
+          for (let n = 1; n <= 3; n++) k.deleteSlot(n);
+          k.close(); k.resetPrefs(); k.refresh();
+          if (origSave === null) localStorage.removeItem('aakhri-saans-save-1');
+          else localStorage.setItem('aakhri-saans-save-1', origSave);
+          if (origOpts === null) localStorage.removeItem('aakhri-saans-opts-1');
+          else localStorage.setItem('aakhri-saans-opts-1', origOpts);
+          if (save.diff) g.diff = JSON.parse(JSON.stringify(save.diff));
+          g.m = save.m; g.day = save.day;
+          if (g.mon && save.state !== null) g.mon.state = save.state;
+          if (g.p && save.hp !== null) g.p.hp = save.hp;
+          if (g.p && save.batt !== null) g.p.batt = save.batt;
+          if (g.p && save.hide !== undefined) g.p.hide = save.hide;
+          if (g.p && g.p.pos && save.pos) { g.p.pos.x = save.pos.x; g.p.pos.z = save.pos.z; }
+        } catch (_) {}
+      }
+      return out;
+    })()`, true, 35000);
+    const c19Ok = !!(c19 && !c19.err && c19.mode0 === 'play' && c19.version === '2.9.0' && c19.prefKey === 'komal-crown-prefs-v1' &&
+      c19.menuButton === true && c19.pauseButton === true &&
+      c19.open && c19.open.panelOpen === true && c19.open.classOpen === true && c19.open.ariaHidden === 'false' &&
+      c19.open.role === true && c19.open.focusInside === true &&
+      c19.open.panelText.indexOf('Crown 2.9.0') >= 0 && c19.open.panelText.indexOf('Save Library') >= 0 &&
+      c19.open.panelText.indexOf('Difficulty preset') >= 0 && c19.open.panelText.indexOf('Horror stinger cues') >= 0 && c19.open.panelText.indexOf('Test cue') >= 0 &&
+      c19.closed && c19.closed.panelOpen === false && c19.closed.ariaHidden === 'true' &&
+      c19.slots && c19.slots.save1 === true && c19.slots.save2 === true && c19.slots.slot1Valid === true && c19.slots.hasChecksum === true && c19.slots.saveKeyPresent === true &&
+      c19.badRestore && c19.badRestore.ok === false && c19.badRestore.rejected === true && c19.badRestore.slot2Valid === false &&
+      c19.restore && c19.restore.ok === true && c19.restore.continueEnabled === true && c19.restore.matches === true &&
+      c19.inBackup && c19.inBackup.prefs === true && c19.inBackup.slot1 === true && c19.inBackup.slot3 === true &&
+      c19.difficulty && c19.difficulty.relaxed === 'relaxed' && c19.difficulty.balanced === 'balanced' && c19.difficulty.nightmare === 'nightmare' &&
+      typeof c19.difficulty.relDmg === 'number' && c19.difficulty.relDmg < c19.difficulty.balDmg && c19.difficulty.balDmg < c19.difficulty.ngtDmg &&
+      c19.difficulty.relOpts === 'easy' && c19.difficulty.ngtOpts === 'night' &&
+      c19.stingers && c19.stingers.ok === true && c19.stingers.cues >= 1 && c19.stingers.statusCues >= 1 &&
+      c19.prefs && c19.prefs.storedOff === true && c19.prefs.resetDifficulty === 'original' && c19.prefs.resetStingers === true);
+    rec(19, 'Definitive 2.9.0 Crown works offline in Android WebView (checksum save slots, difficulty presets, procedural stingers, accessible dialog, prefs backup)', c19Ok ? 'PASS' : 'FAIL',
+      JSON.stringify(c19 ? Object.assign({}, c19, { open: c19.open ? Object.assign({}, c19.open, { panelText: (c19.open.panelText || '').slice(0, 180) }) : null }) : { c19 }));
+  } catch (e) {
+    rec(19, 'Definitive 2.9.0 Crown Android WebView verification', 'FAIL', 'error: ' + String(e).slice(0, 400));
+  }
+
   // ---------- T9 + T10: network, errors, process health, logcat ----------
   console.log('stage=11 T9/T10 network/errors/logcat at ' + new Date().toISOString());
   ensureAdb(30000);

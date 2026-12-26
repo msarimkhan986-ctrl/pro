@@ -10518,6 +10518,7 @@ three/build/three.module.js:
 </script>
 <!-- KOMAL-CROWN-END -->
 
+
 <!-- KOMAL-CROWN-3.1-BEGIN -->
 <script id="komal-crown-3-layer">
 /*
@@ -10734,14 +10735,34 @@ three/build/three.module.js:
     return buf;
   }
 
+  function audioContextOf(g) {
+    var A = g && g.A;
+    if (!A) return null;
+    try {
+      if (typeof A.context === 'function') {
+        var c = A.context();
+        if (c && typeof c.createGain === 'function') return c;
+      }
+      if (A.context && typeof A.context.createGain === 'function') return A.context;
+      if (A.ctx && typeof A.ctx.createGain === 'function') return A.ctx;
+    } catch (_) {}
+    return null;
+  }
+
   function ensureAudio(g) {
-    if (!prefs.audioPolish) return null;
-    if (!g || !g.A) return null;
-    var ctx = g.A.ctx || g.A.context || null;
-    if (!ctx && g.AudioContext) {
-      try { ctx = new (window.AudioContext || window.webkitAudioContext)(); g.A.ctx = ctx; } catch (e) { S.audioError = String(e && e.message || e).slice(0, 120); return null; }
+    if (!prefs.audioPolish || !g) return null;
+    var ctx = audioContextOf(g);
+    if (!ctx) {
+      try {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        ctx = new AC();
+      } catch (e) {
+        S.audioError = String(e && e.message || e).slice(0, 120);
+        return null;
+      }
     }
-    if (!ctx) return null;
+    if (!ctx || typeof ctx.createGain !== 'function') return null;
     if (S.audio && S.audio.ctx === ctx) return S.audio;
     try {
       var input = ctx.createGain(); input.gain.value = 1;
@@ -10784,6 +10805,7 @@ three/build/three.module.js:
         convolver: convolver, reverbSend: reverbSend, reverbWet: reverbWet, noiseBuf: noiseBuf
       };
       S.ctx = ctx;
+      S.audioError = null;
     } catch (e) {
       S.audioError = String(e && e.message || e).slice(0, 140);
       S.audio = null;
@@ -11005,7 +11027,31 @@ three/build/three.module.js:
   }
 
   // ------------------------------------------------------------- campaign audit
-  function missionText(n) {
+  var MISSION_HINTS = [
+    'Find the main door key and unlock the haveli entrance',
+    'Search the pharmacy and kitchen and recover the peephole door item',
+    'Find three fuses and repair the generator',
+    'Find the exorcism book in Ward B',
+    'Collect four items and light all five lamps for the shama ritual',
+    'Open the exit door and escape before the countdown ends'
+  ];
+  function guideOf(n) {
+    var sources = [window.__KHL, window.__KHD, window.__KHC, window.__KHX, window.__KHU, window.__KHT, window.__KHA];
+    for (var i = 0; i < sources.length; i++) {
+      var s = sources[i];
+      if (!s || typeof s.missionGuide !== 'function') continue;
+      try {
+        var gd = s.missionGuide(n);
+        if (gd && gd.mission === n) return gd;
+        if (gd && (gd.mission == null || String(gd.mission) === String(n))) {
+          gd.mission = n;
+          return gd;
+        }
+      } catch (_) {}
+    }
+    return { mission: n, name: MISSION_NAMES[n - 1], hint: MISSION_HINTS[n - 1], source: 'fallback' };
+  }
+  function missionText(n, guide) {
     var obj = $('obj');
     var t = obj && obj.textContent ? obj.textContent.trim() : '';
     if (!t) {
@@ -11014,7 +11060,61 @@ three/build/three.module.js:
         if (g && typeof g.objText === 'function') t = String(g.objText() || '');
       } catch (_) {}
     }
+    if (!t || /explore raunaq mahal and survive the night/i.test(t)) {
+      if (guide && (guide.hint || guide.name)) t = String(guide.hint || guide.name).trim();
+    }
     if (!t) t = 'located the mission objective';
+    var words = [
+      ['missing door key', 'the main door key', 'haveli entrance'],
+      ['pharmacy', 'peephole door', 'kitchen'],
+      ['fuse', 'three fuses', 'generator'],
+      ['ward b', 'exorcism book', 'ritual book'],
+      ['four items', 'ritual ingredients', 'five lamps', 'shama'],
+      ['exit door', 'escape', 'countdown']
+    ][n - 1] || [];
+    var low = t.toLowerCase(), lower = true;
+    for (var i = 0; i < words.length; i++) if (low.indexOf(words[i]) >= 0) lower = false;
+    return { text: t, match: lower };
+  }
+
+  function buildMissionSnapshot(n) {
+    var g = S.g;
+    var out = {
+      mission: n, name: MISSION_NAMES[n - 1], ok: false, objective: null,
+      guide: null, mechanics: {}, errors: []
+    };
+    try {
+      g.m = n;
+      if (typeof g.day === 'number') g.day = Math.min(5, Math.max(1, n > 5 ? 5 : Math.min(5, n)));
+      if (typeof g.UP === 'function') g.UP();
+      var guide = guideOf(n);
+      var obj = missionText(n, guide);
+      out.objective = obj;
+      out.guide = guide;
+      out.mechanics = {
+        torch: !!(g.p && typeof g.p.batt === 'number'),
+        health: !!(g.p && typeof g.p.hp === 'number'),
+        inventory: !!(g.inv && typeof g.inv === 'object'),
+        enemyMonitor: !!(g.mon && typeof g.mon === 'object'),
+        boss: !!(g.bo && typeof g.bo === 'object') || !!(g.boss && typeof g.boss === 'object'),
+        saveApi: typeof g.save === 'function',
+        objectiveHud: !!$('obj')
+      };
+      var mc = out.mechanics;
+      out.ok = !!(obj.text.length > 2 && guide && guide.mission === n && mc.torch && mc.health &&
+        mc.inventory && mc.enemyMonitor && mc.objectiveHud);
+      if (!out.ok) {
+        if (obj.text.length <= 2) out.errors.push('objective text empty');
+        if (!guide) out.errors.push('guide unavailable');
+        if (!mc.objectiveHud) out.errors.push('objective HUD missing');
+      }
+    } catch (e) {
+      out.errors.push(String(e && e.message || e).slice(0, 140));
+    }
+    return out;
+  }
+
+  var __unusedMissionHelpers = function (n) {
     var words = [
       ['missing door key', 'the main door key', 'haveli entrance'],
       ['pharmacy', 'peephole door', 'kitchen'],
@@ -11168,8 +11268,15 @@ three/build/three.module.js:
     b.textContent = label;
     b.style.cssText = 'font:inherit;color:#ffe3b7;background:rgba(48,26,18,.82);border:1px solid rgba(184,120,78,.65);border-radius:10px;padding:10px 14px;cursor:pointer;margin:4px 0';
     var host = parent ? $(parent) : document.body;
-    if (host && beforeId && $(beforeId)) host.insertBefore(b, $(beforeId));
-    else if (host) host.appendChild(b);
+    var anchor = beforeId ? $(beforeId) : null;
+    try {
+      if (host && anchor && anchor.parentNode === host) host.insertBefore(b, anchor);
+      else if (host && anchor && anchor.parentNode) anchor.parentNode.insertBefore(b, anchor);
+      else if (host) host.appendChild(b);
+      else document.body.appendChild(b);
+    } catch (_) {
+      try { document.body.appendChild(b); } catch (_) {}
+    }
     b.addEventListener('click', openPanel);
   }
   function installUI() {

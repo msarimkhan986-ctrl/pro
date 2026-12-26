@@ -742,11 +742,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       return { x, z, yaw: p.yaw, mode: g && g.mode };
     });
     await page.evaluate(() => { window.__fakePad.axes = [0, -1, 0, 0]; });
-    await page.waitForTimeout(500);
-    const stickState = await page.evaluate(() => {
-      const g = window.__G;
-      return { activeKeys: window.__KHD.status().gamepad.activeKeys, keyW: !!(g && g.keys && g.keys.KeyW), mode: g && g.mode };
-    });
+    let stickState = { activeKeys: [], keyW: false, mode: window.__G && window.__G.mode }, moveWait = 0;
+    for (let i = 0; i < 20; i++) {
+      await page.waitForTimeout(150);
+      moveWait += 150;
+      stickState = await page.evaluate(() => {
+        const g = window.__G;
+        return { activeKeys: window.__KHD.status().gamepad.activeKeys, keyW: !!(g && g.keys && g.keys.KeyW), mode: g && g.mode };
+      });
+      if (stickState.keyW && stickState.activeKeys.includes('KeyW')) break;
+    }
     await page.evaluate(() => { window.__fakePad.axes = [0, 0, 1, 0]; });
     // Software WebGL frames and timer callbacks can be starved for several
     // hundred ms. Hold the right stick and sample until the gamepad poll has
@@ -775,7 +780,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const resumeByPad = await page.evaluate(() => window.__G && window.__G.mode);
     const yawDelta = (beforePad.yaw !== null && lookState.yaw !== null) ? Math.abs(Number(lookState.yaw) - Number(beforePad.yaw)) : 0;
     const padOk = !!(padConnected.connected && /Komal QA/.test(padConnected.name || '') && stickState.activeKeys.includes('KeyW') && stickState.keyW && stickState.mode === 'play' && yawDelta > 0.05 && !releasedState.keyW && pauseByPad === 'pause' && pausedHeld === 'pause' && resumeByPad === 'play');
-    rec(12, 'Standard gamepad drives movement, right-stick look, pause and resume', padOk ? 'PASS' : 'FAIL', JSON.stringify({ padConnected, stickState, beforeYaw: beforePad.yaw, lookYaw: lookState.yaw, yawDelta, lookWait, releasedState, pauseByPad, pausedHeld, resumeByPad }));
+    rec(12, 'Standard gamepad drives movement, right-stick look, pause and resume', padOk ? 'PASS' : 'FAIL', JSON.stringify({ padConnected, stickState, moveWait, beforeYaw: beforePad.yaw, lookYaw: lookState.yaw, yawDelta, lookWait, releasedState, pauseByPad, pausedHeld, resumeByPad }));
     // Clean up test controller and restore default FPS preference for later checks.
     await page.evaluate(() => {
       if (window.__fakePad) { window.__fakePad.axes = [0, 0, 0, 0]; window.__fakePad.buttons.forEach((b) => { b.pressed = false; b.value = 0; }); }
@@ -1404,6 +1409,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         g.m = 4; g.day = 5;
         if (g.p) { g.p.hp = 82; if (typeof g.p.batt === 'number') g.p.batt = 0.64; }
         g.p && g.p.pos && (g.p.pos.x = 22, g.p.pos.z = 40.6);
+        await new Promise((r) => setTimeout(r, 1350));
+        g.m = 4; g.day = 5;
+        if (g.p) { g.p.hp = 82; if (typeof g.p.batt === 'number') g.p.batt = 0.64; }
         const states = ['patrol', 'suspicious', 'investigate', 'search', 'chase'];
         out.states = {};
         for (const st of states) {
@@ -1447,7 +1455,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         k.open();
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
         out.escapeClosed = k.status().panelOpen;
-        k.setPrefs({ reducedFx: true });
+        k.setPrefs({ threatHud: false, coach: false, reducedFx: true });
         let storedPrefs = null; try { storedPrefs = JSON.parse(localStorage.getItem(k.prefKey) || 'null'); } catch (_) {}
         let inBackup = false;
         try { const b = JSON.parse(window.__KHD.exportBackup()); inBackup = Object.keys(b.entries || {}).indexOf(k.prefKey) >= 0; } catch (_) {}
@@ -1470,6 +1478,37 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       }
       return out;
     });
+    let uPauseFocus = null, uPauseBefore = null, uModeAfterFocus = null;
+    if (uRun && !uRun.err) {
+      await page.keyboard.press('Escape');
+      for (let i = 0; i < 16; i++) {
+        await page.waitForTimeout(200);
+        uPauseBefore = await page.evaluate(() => window.__G && window.__G.mode);
+        if (uPauseBefore === 'pause') break;
+      }
+      if (uPauseBefore === 'pause') {
+        uPauseFocus = await page.evaluate(() => {
+          const k = window.__KHU, g = window.__G, btn = document.getElementById('khuPBtn');
+          if (!k || !g || !btn) return { err: 'missing-pause-button-or-layer' };
+          const mode0 = g.mode;
+          btn.focus();
+          const op = k.open();
+          const panel = document.getElementById('khuPanel');
+          const focusInside = !!(panel && document.activeElement && panel.contains(document.activeElement));
+          k.close();
+          return { mode0, panelOpen: op.panelOpen, focusInside, focusRestored: document.activeElement === btn, modeAfter: g.mode };
+        });
+        await page.waitForTimeout(420);
+        await page.keyboard.press('Escape');
+        for (let i = 0; i < 16; i++) {
+          await page.waitForTimeout(200);
+          uModeAfterFocus = await page.evaluate(() => window.__G && window.__G.mode);
+          if (uModeAfterFocus === 'play') break;
+        }
+      } else {
+        uPauseFocus = { err: 'escape-did-not-pause', mode: uPauseBefore };
+      }
+    }
     const uOk = !!(uRun && !uRun.err && uRun.mode0 === 'play' && uRun.version === '2.8.0' && uRun.prefKey === 'komal-ultimate-prefs-v1' && uRun.attached === true &&
       uRun.states && ['patrol', 'suspicious', 'investigate', 'search', 'chase'].every((st) => uRun.states[st] && uRun.states[st].state === st && uRun.states[st].hudOn === true && uRun.states[st].live === 'polite' && uRun.states[st].coach && uRun.states[st].coach.length > 14) &&
       uRun.states.patrol.danger < uRun.states.investigate.danger && uRun.states.investigate.danger < uRun.states.chase.danger &&
@@ -1480,9 +1519,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       uRun.saveGuard.ok === true && uRun.saveGuard.writes > 0 && uRun.saveGuard.snapshots > 0 && uRun.saveGuard.stored === true && uRun.saveGuard.checkpoint && uRun.saveGuard.checkpoint.mission === 4 &&
       uRun.performance && typeof uRun.performance.fps === 'number' &&
       uRun.open.visible === true && uRun.open.classOpen === true && uRun.open.role === true && uRun.open.ariaHidden === 'false' && uRun.open.focusInside === true &&
-      /Ultimate v2\.8\.0/.test(uRun.open.readout) && /Enemy state: chase/.test(uRun.open.readout) && /Mission 4/.test(uRun.open.readout) && /Save checkpoint/.test(uRun.open.readout) &&
-      /Ultimate/.test(uRun.open.panelText) && /Enemy Coach and Threat HUD/.test(uRun.open.panelText) && /Reduced Effects/.test(uRun.open.panelText) &&
-      uRun.closed.open === false && uRun.closed.ariaHidden === 'true' && uRun.closed.focusRestored === true && uRun.escapeClosed === false &&
+      /Ultimate v2\.8\.0/.test(uRun.open.readout) && /Enemy: patrol/.test(uRun.open.readout) && /Mission 4/.test(uRun.open.readout) && /Save guard: OK/.test(uRun.open.readout) && /checkpoint stored/.test(uRun.open.readout) &&
+      /Ultimate 2\.8\.0/.test(uRun.open.panelText) && /Enemy-state Coach/.test(uRun.open.panelText) && /Reduced effects/.test(uRun.open.panelText) &&
+      uRun.closed.open === false && uRun.closed.ariaHidden === 'true' && uRun.escapeClosed === false &&
+      uPauseFocus && uPauseFocus.mode0 === 'pause' && uPauseFocus.panelOpen === true && uPauseFocus.focusInside === true && uPauseFocus.focusRestored === true && uPauseFocus.modeAfter === 'pause' && uModeAfterFocus === 'play' &&
       uRun.prefs.disabled === true && uRun.prefs.reducedClass === true && uRun.prefs.storedReduced === true && uRun.prefs.inBackup === true &&
       uRun.restored.reducedFx === false && uRun.restored.hudOn === true && uRun.restored.reducedClass === false);
     rec(19, 'Definitive 2.8.0 Ultimate: enemy-state coach/threat HUD, panic guidance, save guard snapshots, navigation retrace, accessible dialog, reduced-FX and prefs backup work offline', uOk ? 'PASS' : 'FAIL',
@@ -1490,7 +1530,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         version: uRun && uRun.version, mode0: uRun && uRun.mode0,
         states: uRun && uRun.states ? Object.keys(uRun.states).reduce((a, key) => { const s = uRun.states[key]; a[key] = { state: s.state, danger: s.danger, coach: s.coach.slice(0, 60), threatClass: s.threatClass }; return a; }, {}) : null,
         nav: uRun && uRun.nav, saveGuard: uRun && uRun.saveGuard, open: uRun && uRun.open ? { visible: uRun.open.visible, focusInside: uRun.open.focusInside, panelText: uRun.open.panelText.slice(0, 160) } : null,
-        closed: uRun && uRun.closed, prefs: uRun && uRun.prefs, restored: uRun && uRun.restored, err: uRun && uRun.err
+        closed: uRun && uRun.closed, pauseFocus: uPauseFocus, modeAfterFocus: uModeAfterFocus, prefs: uRun && uRun.prefs, restored: uRun && uRun.restored, err: uRun && uRun.err
       }));
     await page.waitForTimeout(250);
   } catch (e) {

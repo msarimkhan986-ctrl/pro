@@ -3,6 +3,7 @@ name: Build Komal Horror 5.6 APK (offline WebView)
 # Builds android-app/ with Gradle into a self-signed, installable debug APK on
 # GitHub's Android runner and attaches it as a downloadable artifact.
 # Trigger manually from the Actions tab (Run workflow) or automatically by
+# Audit revision: capture full Ultimate panel text for T18.
 # pushing a change under android-app/.
 #
 # The Android SDK, platform 35 and build-tools 35.0.0 come from the

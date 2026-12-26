@@ -289,6 +289,12 @@ jobs:
           file manager), or run: adb install -r $ASSET
           Requires Android 7.0 (API 24) or newer. See android-app/ANDROID_BUILD_AND_INSTALL.md.
 
+          Release signing: the GitHub Actions workflow automatically builds and publishes a
+          private-signed Komal-Horror-5.6-release.apk when the repository secrets
+          KOMAL_RELEASE_KEYSTORE_BASE64, KOMAL_RELEASE_KEYSTORE_PASSWORD,
+          KOMAL_RELEASE_KEY_ALIAS and KOMAL_RELEASE_KEY_PASSWORD are configured.
+          No signing secret is stored in the repository or in the APK.
+
           On-device runtime behavior has not been tested by the build; use the checklist in
           section 5 of ANDROID_BUILD_AND_INSTALL.md.
           EOF

@@ -1962,6 +1962,91 @@ async function main() {
     rec(19, 'Definitive 2.9.0 Crown Android WebView verification', 'FAIL', 'error: ' + String(e).slice(0, 400));
   }
 
+  // ---------- T20: Final Polish 2.9.1 (campaign/ending audit, profile, offline audio/art) ----------
+  console.log('stage=10e T20 Final Polish at ' + new Date().toISOString());
+  try {
+    let pre20Mode = await cdp.evaluate("(() => window.__G ? window.__G.mode : null)()", true, 30000).catch(() => null);
+    if (pre20Mode !== 'play') {
+      await tap('#pRes').catch(() => {});
+      await sleep(300);
+      pre20Mode = await cdp.evaluate("(() => window.__G ? window.__G.mode : null)()", true, 30000).catch(() => null);
+    }
+    const f20 = await cdp.evaluate(`(async () => {
+      const k = window.__KHF, g = window.__G;
+      if (!k || !g) return { err: 'missing-final-polish-or-game' };
+      const out = {};
+      out.mode0 = g.mode;
+      out.version = k.version;
+      out.prefKey = k.status().prefKey;
+      out.menuButton = !!document.getElementById('khfBtn');
+      out.pauseButton = !!document.getElementById('khfPBtn');
+      const origPrefs = localStorage.getItem(k.status().prefKey);
+      const save = {
+        m: g.m, day: g.day, mode: g.mode, state: g.mon ? g.mon.state : null,
+        hp: g.p ? g.p.hp : null, batt: g.p ? g.p.batt : null,
+        pos: g.p && g.p.pos ? { x: g.p.pos.x, z: g.p.pos.z } : null,
+        diff: g.diff ? JSON.parse(JSON.stringify(g.diff)) : null
+      };
+      try {
+        k.open();
+        const pst = k.status();
+        out.open = {
+          panelOpen: pst.ui.panelOpen, classOpen: !!(document.getElementById('k31Modal') && document.getElementById('k31Modal').classList.contains('on')),
+          role: pst.ui.role, ariaHidden: pst.ui.ariaHidden, focusInside: pst.ui.focusInside,
+          panelText: pst.ui.panelText
+        };
+        k.close();
+        out.closed = { panelOpen: k.status().ui.panelOpen, ariaHidden: k.status().ui.ariaHidden };
+        const campaign = k.auditCampaign();
+        out.campaign = {
+          ok: campaign.ok, restored: campaign.restored, missionsOk: campaign.missionsOk,
+          missionCount: campaign.missions.length,
+          missions: campaign.missions.map(m => ({ n: m.mission, ok: m.ok, name: m.name, text: (m.objective && m.objective.text) || '' })),
+          endings: campaign.endings
+        };
+        k.setPrefs({ artPolish: true, audioPolish: true, ambient: true, spatial: true });
+        await new Promise(r => setTimeout(r, 1200));
+        const prof = k.profile();
+        out.profile = { fps: prof.fps, samples: prof.fpsSamples, frames: prof.framesObserved, drawCalls: prof.drawCalls, triangles: prof.triangles, geometries: prof.geometries, textures: prof.textures, jsHeapMB: prof.jsHeapMB, domNodes: prof.domNodes, longTasks: prof.longTasks, renderer: prof.renderer, canvas: prof.canvas };
+        const cue = k.playCue('whisper');
+        out.audio = { cueOk: cue.ok, cues: cue.cues, ctxState: cue.ctxState || null, status: k.status().audio };
+        await new Promise(r => setTimeout(r, 350));
+        out.after = { artVisible: !!document.getElementById('k31Fx') && document.getElementById('k31Fx').classList.contains('on'), poison: k.status().prefs.artPolish, audioPref: k.status().prefs.audioPolish };
+        const qa = k.runQA();
+        out.qa = { ok: qa.ok, calls: k.qa().calls, passed: k.qa().passed };
+        k.resetPrefs();
+        out.reset = { artPolish: k.status().prefs.artPolish, audioPolish: k.status().prefs.audioPolish };
+      } finally {
+        try {
+          if (origPrefs === null) localStorage.removeItem(k.status().prefKey); else localStorage.setItem(k.status().prefKey, origPrefs);
+          k.setPrefs(JSON.parse(origPrefs || '{}'));
+          g.m = save.m; g.day = save.day;
+          if (g.mon && save.state !== null) g.mon.state = save.state;
+          if (g.p && save.hp !== null) g.p.hp = save.hp;
+          if (g.p && save.batt !== null) g.p.batt = save.batt;
+          if (g.p && g.p.pos && save.pos) { g.p.pos.x = save.pos.x; g.p.pos.z = save.pos.z; }
+          if (save.diff) g.diff = JSON.parse(JSON.stringify(save.diff));
+          if (typeof g.UP === 'function') g.UP();
+        } catch (_) {}
+      }
+      return out;
+    })()`, true, 40000);
+    const f20Ok = !!(f20 && !f20.err && f20.mode0 === 'play' && f20.version === '2.9.1' && f20.prefKey === 'komal-crown-prefs-v1' &&
+      f20.menuButton === true && f20.pauseButton === true &&
+      f20.open && f20.open.panelOpen === true && f20.open.classOpen === true && f20.open.role === true && f20.open.ariaHidden === 'false' && f20.open.focusInside === true &&
+      /Final Polish 2\.9\.1/.test(f20.open.panelText || '') && f20.closed && f20.closed.panelOpen === false && f20.closed.ariaHidden === 'true' &&
+      f20.campaign && f20.campaign.ok === true && f20.campaign.restored === true && f20.campaign.missionsOk === true && f20.campaign.missionCount === 6 &&
+      f20.campaign.endings && f20.campaign.endings.good === true && f20.campaign.endings.secret === true &&
+      f20.profile && f20.profile.samples > 0 && f20.profile.frames > 0 && f20.profile.domNodes > 0 && typeof f20.profile.drawCalls === 'number' &&
+      f20.audio && f20.audio.cueOk === true && f20.audio.cues >= 1 && f20.audio.status && f20.audio.status.convolver === true && typeof f20.audio.status.master === 'number' && f20.audio.status.master >= 0 &&
+      f20.after && f20.after.artVisible === true && f20.qa && f20.qa.ok === true && f20.qa.calls >= 1 &&
+      f20.reset && f20.reset.artPolish === true && f20.reset.audioPolish === true);
+    rec(20, 'Final Polish 2.9.1 works offline on Android emulator (art polish, layered ambient audio, campaign/ending audit, runtime profile, QA)', f20Ok ? 'PASS' : 'FAIL',
+      JSON.stringify({ version: f20 && f20.version, profile: f20 && f20.profile, campaign: f20 && f20.campaign ? { ok: f20.campaign.ok, missionsOk: f20.campaign.missionsOk, endings: f20.campaign.endings, restored: f20.campaign.restored } : null, qa: f20 && f20.qa, open: f20 && f20.open ? { panelOpen: f20.open.panelOpen, role: f20.open.role, ariaHidden: f20.open.ariaHidden, focusInside: f20.open.focusInside, panelText: (f20.open.panelText || '').slice(0, 120) } : null, audio: f20 && f20.audio, err: f20 && f20.err }));
+  } catch (e) {
+    rec(20, 'Final Polish 2.9.1 Android WebView verification', 'FAIL', 'error: ' + String(e).slice(0, 400));
+  }
+
   // ---------- T9 + T10: network, errors, process health, logcat ----------
   console.log('stage=11 T9/T10 network/errors/logcat at ' + new Date().toISOString());
   ensureAdb(30000);

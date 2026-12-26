@@ -2,6 +2,19 @@
 // resolution rules in android-app/build.gradle cover the whole Android plugin graph.
 apply plugin: 'com.android.application'
 
+def releaseSigningProps = new Properties()
+def releaseSigningFile = rootProject.file('signing.properties')
+if (releaseSigningFile.exists()) {
+    releaseSigningFile.withInputStream { releaseSigningProps.load(it) }
+}
+
+// Environment variables are used by local/CI builds without storing any secret in
+// the repository. The file is created only by the protected CI signing step.
+def releaseStore = releaseSigningProps.getProperty('KOMAL_RELEASE_STORE_FILE') ?: System.getenv('KOMAL_RELEASE_STORE_FILE')
+def releaseStorePass = releaseSigningProps.getProperty('KOMAL_RELEASE_STORE_PASSWORD') ?: System.getenv('KOMAL_RELEASE_STORE_PASSWORD')
+def releaseAlias = releaseSigningProps.getProperty('KOMAL_RELEASE_KEY_ALIAS') ?: System.getenv('KOMAL_RELEASE_KEY_ALIAS')
+def releaseKeyPass = releaseSigningProps.getProperty('KOMAL_RELEASE_KEY_PASSWORD') ?: System.getenv('KOMAL_RELEASE_KEY_PASSWORD')
+
 dependencyLocking {
     lockAllConfigurations()
 }
@@ -18,12 +31,23 @@ android {
         versionName "5.6.2"
     }
 
+    signingConfigs {
+        release {
+            if (releaseStore && releaseStorePass && releaseAlias && releaseKeyPass) {
+                storeFile rootProject.file(releaseStore)
+                storePassword releaseStorePass
+                keyAlias releaseAlias
+                keyPassword releaseKeyPass
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
-            // Debug signing so the release build installs without extra setup.
-            // See ANDROID_BUILD_AND_INSTALL.md for creating your own release keystore.
-            signingConfig signingConfigs.debug
+            // Use the private keystore when configured; otherwise fall back to the
+            // debug config so a release APK still installs for local testing.
+            signingConfig releaseStore && releaseStorePass && releaseAlias && releaseKeyPass ? signingConfigs.release : signingConfigs.debug
         }
     }
 

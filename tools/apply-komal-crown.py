@@ -53,7 +53,7 @@ def ensure_allowlist(text: str, label: str) -> str:
     for key in NEW_KEYS:
         if key not in keys:
             keys.append(key)
-    normalized = ",\n".join(f"    '{key}': true" for key in keys)
+    normalized = ",\n    ".join(f"'{key}': true" for key in keys)
     updated = text[:start] + normalized + text[stop:]
     if updated != text:
         print(f"ALLOWLIST UPDATED: {label}")

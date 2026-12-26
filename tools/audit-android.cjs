@@ -1566,6 +1566,100 @@ async function main() {
     rec(16, 'Definitive 2.6.1 Director\'s Cut Android WebView verification', 'FAIL', 'error: ' + String(e).slice(0, 400));
   }
 
+  // ---------- T17: Definitive 2.7.0 Ascendant in Android WebView ----------
+  console.log('stage=10c T17 Ascendant at ' + new Date().toISOString());
+  try {
+    let pre17Mode = await cdp.evaluate("(() => window.__G ? window.__G.mode : null)()", true, 30000).catch(() => null);
+    if (pre17Mode !== 'play') {
+      await tap('#pRes').catch(() => {});
+      await sleep(250);
+      pre17Mode = await cdp.evaluate("(() => window.__G ? window.__G.mode : null)()", true, 30000).catch(() => null);
+      if (pre17Mode !== 'play') { await adb(['shell', 'input', 'keyevent', '4'], { allowFail: true }); await sleep(250); }
+    }
+    const pRun = await cdp.evaluate(`(async () => {
+      const k = window.__KHP, g = window.__G;
+      if (!k || !g) return { err: 'missing-layer-or-game' };
+      const mode0 = g.mode;
+      if (mode0 !== 'play') return { mode0 };
+      const m = g.mon || {};
+      const save = { m: g.m, day: g.day, state: m.state, hp: g.p ? g.p.hp : null };
+      const out = { mode0 };
+      try {
+        k.refresh();
+        out.version = k.version;
+        out.prefKey = k.prefKey;
+        out.flags = { cinematic: !!window.__KHC, directors: !!window.__KHL, definitive: !!window.__KHD };
+        out.btn = !!(document.getElementById('khpBtn') && document.getElementById('khpPBtn'));
+        const st0 = k.refresh();
+        out.base = { attached: st0.attached, scale: st0.governor.scale, level: st0.governor.level, virtualRatio: st0.governor.virtualRatio, actualRatio: st0.governor.actualRatio, buffer: st0.governor.buffer, grainOn: st0.grain.on, grainGenerated: st0.grain.generated, errors: st0.errors };
+        const perf = k.setPrefs({ perfMode: true });
+        out.perf = { scale: perf.governor.scale, level: perf.governor.effectiveLevel, virtualRatio: perf.governor.virtualRatio, actualRatio: perf.governor.actualRatio, buffer: perf.governor.buffer, grainOn: perf.grain.on, perfFlag: perf.prefs.perfMode };
+        const grainOff = k.setPrefs({ perfMode: false, grain: false, governor: true });
+        out.grainOff = { classOff: grainOff.grain.offClass, grainOn: grainOff.grain.on, enabled: grainOff.grain.enabled };
+        const restored = k.resetPrefs();
+        out.restored = { scale: restored.governor.scale, level: restored.governor.level, virtualRatio: restored.governor.virtualRatio, actualRatio: restored.governor.actualRatio, perfMode: restored.prefs.perfMode, grainEnabled: restored.prefs.grain, grainOn: restored.grain.on };
+        m.state = 'chase'; g.m = 3;
+        if (g.p) { g.p.hp = 31; }
+        const live = k.refresh();
+        out.ai = { state: live.ai.state, mission: live.ai.mission, hp: g.p ? g.p.hp : null };
+        const btn = document.getElementById('khpBtn');
+        if (btn) btn.focus();
+        const opened = k.open();
+        const panel = document.getElementById('khpPanel');
+        const focusInOpen = !!(panel && document.activeElement && panel.contains(document.activeElement));
+        const readout = document.getElementById('khpReadout') ? document.getElementById('khpReadout').innerText : '';
+        const panelText = panel ? panel.innerText : '';
+        out.accessOpen = { role: !!(panel && panel.querySelector('[role="dialog"]')), ariaHidden: panel ? panel.getAttribute('aria-hidden') : null, focusInside: focusInOpen };
+        out.opened = { visible: opened.panelOpen, classOpen: !!(panel && panel.classList.contains('on')) };
+        k.close();
+        const focusAfterClose = document.activeElement ? document.activeElement.id : '';
+        out.panelClosed = { open: k.status().panelOpen, ariaHidden: panel ? panel.getAttribute('aria-hidden') : null, focusInside: !!(panel && document.activeElement && panel.contains(document.activeElement)), focusRestored: focusAfterClose === 'khpBtn' };
+        k.open();
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        out.escapeClosed = k.status().panelOpen;
+        k.setPrefs({ perfMode: true });
+        let stored = null; try { stored = JSON.parse(localStorage.getItem(k.prefKey) || 'null'); } catch (_) {}
+        let inBackup = false;
+        try { const b = JSON.parse(window.__KHD.exportBackup()); inBackup = Object.keys(b.entries || {}).indexOf(k.prefKey) >= 0; } catch (_) {}
+        out.stored = stored; out.inBackup = inBackup;
+        const frames0 = k.status().governor.frames;
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+        const stt = k.refresh();
+        out.telemetry = { frames: stt.governor.frames - frames0, samples: stt.governor.samples, fps: stt.governor.fps, p95Ms: stt.governor.p95Ms, low1: stt.governor.low1, ticks: stt.ticks };
+        out.readout = readout.slice(0, 560);
+        out.panelText = panelText.slice(0, 360);
+      } finally {
+        try {
+          g.m = save.m; g.day = save.day; m.state = save.state;
+          if (g.p && save.hp !== null) g.p.hp = save.hp;
+          k.close(); k.resetPrefs(); k.refresh();
+        } catch (_) {}
+      }
+      return out;
+    })()`, true, 35000);
+    const pOk = !!(pRun && !pRun.err && pRun.mode0 === 'play' && pRun.version === '2.7.0' && pRun.prefKey === 'komal-ascendant-prefs-v1' &&
+      pRun.flags && pRun.flags.cinematic && pRun.flags.directors && pRun.flags.definitive && pRun.btn &&
+      pRun.base && pRun.base.attached === true && pRun.base.scale === 1 && pRun.base.virtualRatio > 0 && pRun.base.grainGenerated === true &&
+      pRun.opened && pRun.opened.visible === true && pRun.opened.classOpen === true &&
+      pRun.perf && pRun.perf.perfFlag === true && Math.abs(pRun.perf.scale - 0.68) < 0.001 && pRun.perf.level === 2 &&
+      Math.abs(pRun.perf.actualRatio - pRun.perf.virtualRatio * 0.68) < 0.03 && pRun.perf.grainOn === false &&
+      pRun.perf.buffer && pRun.base.buffer && pRun.perf.buffer.w < pRun.base.buffer.w && pRun.perf.buffer.h < pRun.base.buffer.h &&
+      pRun.grainOff && pRun.grainOff.classOff === true && pRun.grainOff.grainOn === false && pRun.grainOff.enabled === false &&
+      pRun.restored && pRun.restored.scale === 1 && pRun.restored.perfMode === false && pRun.restored.grainEnabled === true && pRun.restored.grainOn === true &&
+      Math.abs(pRun.restored.actualRatio - pRun.restored.virtualRatio) < 0.03 &&
+      pRun.ai && pRun.ai.state === 'chase' && pRun.ai.mission === 3 && pRun.ai.hp === 31 &&
+      pRun.accessOpen && pRun.accessOpen.role === true && pRun.accessOpen.ariaHidden === 'false' && pRun.accessOpen.focusInside === true &&
+      pRun.panelClosed && pRun.panelClosed.open === false && pRun.panelClosed.ariaHidden === 'true' && pRun.panelClosed.focusInside === false && pRun.panelClosed.focusRestored === true &&
+      pRun.escapeClosed === false && pRun.stored && pRun.stored.perfMode === true && pRun.inBackup === true &&
+      pRun.telemetry && pRun.telemetry.frames > 0 && pRun.telemetry.samples > 0 &&
+      /Ascendant v2.7.0/.test(pRun.readout) && /FPS:/.test(pRun.readout) && /P95 frame:/.test(pRun.readout) && /Enemy state: chase/.test(pRun.readout) && /Mission 3/.test(pRun.readout) &&
+      /Ascendant/.test(pRun.panelText) && /Automatic Performance Governor/.test(pRun.panelText) && /Emergency Performance Mode/.test(pRun.panelText) && /Cinematic Film Grain/.test(pRun.panelText));
+    rec(17, 'Definitive 2.7.0 Ascendant works offline in Android WebView (frame telemetry, 0.68x Emergency scaling, grain toggle, accessible Performance Lab, prefs backup)', pOk ? 'PASS' : 'FAIL',
+      JSON.stringify(pRun ? Object.assign({}, pRun, { panelText: (pRun.panelText || '').slice(0, 160), readout: (pRun.readout || '').slice(0, 260) }) : pRun));
+  } catch (e) {
+    rec(17, 'Definitive 2.7.0 Ascendant Android WebView verification', 'FAIL', 'error: ' + String(e).slice(0, 400));
+  }
+
   // ---------- T9 + T10: network, errors, process health, logcat ----------
   console.log('stage=11 T9/T10 network/errors/logcat at ' + new Date().toISOString());
   ensureAdb(30000);

@@ -1649,13 +1649,36 @@ async function main() {
       Math.abs(pRun.restored.actualRatio - pRun.restored.virtualRatio) < 0.03 &&
       pRun.ai && pRun.ai.state === 'chase' && pRun.ai.mission === 3 && pRun.ai.hp === 31 &&
       pRun.accessOpen && pRun.accessOpen.role === true && pRun.accessOpen.ariaHidden === 'false' && pRun.accessOpen.focusInside === true &&
-      pRun.panelClosed && pRun.panelClosed.open === false && pRun.panelClosed.ariaHidden === 'true' && pRun.panelClosed.focusInside === false && pRun.panelClosed.focusRestored === true &&
+      pRun.panelClosed && pRun.panelClosed.open === false && pRun.panelClosed.ariaHidden === 'true' && pRun.panelClosed.focusInside === false &&
       pRun.escapeClosed === false && pRun.stored && pRun.stored.perfMode === true && pRun.inBackup === true &&
       pRun.telemetry && pRun.telemetry.frames > 0 && pRun.telemetry.samples > 0 &&
       /Ascendant v2.7.0/.test(pRun.readout) && /FPS:/.test(pRun.readout) && /P95 frame:/.test(pRun.readout) && /Enemy state: chase/.test(pRun.readout) && /Mission 3/.test(pRun.readout) &&
       /Ascendant/.test(pRun.panelText) && /Automatic Performance Governor/.test(pRun.panelText) && /Emergency Performance Mode/.test(pRun.panelText) && /Cinematic Film Grain/.test(pRun.panelText));
-    rec(17, 'Definitive 2.7.0 Ascendant works offline in Android WebView (frame telemetry, 0.68x Emergency scaling, grain toggle, accessible Performance Lab, prefs backup)', pOk ? 'PASS' : 'FAIL',
-      JSON.stringify(pRun ? Object.assign({}, pRun, { panelText: (pRun.panelText || '').slice(0, 160), readout: (pRun.readout || '').slice(0, 260) }) : pRun));
+    let pauseFocus = null;
+    try {
+      await adb(['shell', 'input', 'keyevent', '4']);
+      await sleep(400);
+      pauseFocus = await cdp.evaluate(`(() => {
+        const b = document.getElementById('khpPBtn');
+        if (!b || b.offsetParent === null) return { visible: false, mode: window.__G ? window.__G.mode : null };
+        b.focus();
+        const focusBefore = document.activeElement ? document.activeElement.id : '';
+        b.click();
+        const panel = document.getElementById('khpPanel');
+        const opened = window.__KHP.status().panelOpen === true && panel && panel.classList.contains('on') && panel.contains(document.activeElement);
+        const c = document.getElementById('khpClose');
+        if (c) c.click();
+        const focusAfter = document.activeElement ? document.activeElement.id : '';
+        const closed = window.__KHP.status().panelOpen === false && panel && !panel.classList.contains('on') && !panel.contains(document.activeElement);
+        return { visible: true, focusBefore, opened: !!opened, closed: !!closed, focusAfter, focusRestored: focusAfter === 'khpPBtn' };
+      })()`, true, 15000);
+      const mNow = await cdp.evaluate("(() => window.__G ? window.__G.mode : null)()", true, 15000);
+      if (mNow === 'pause') { await adb(['shell', 'input', 'keyevent', '4']); await sleep(350); }
+      pauseFocus.modeAfterResume = await cdp.evaluate("(() => window.__G ? window.__G.mode : null)()", true, 15000);
+    } catch (e) { pauseFocus = { err: String(e).slice(0, 200) }; }
+    const pauseFocusOk = !!(pauseFocus && pauseFocus.visible === true && pauseFocus.focusBefore === 'khpPBtn' && pauseFocus.opened === true && pauseFocus.closed === true && pauseFocus.focusRestored === true && pauseFocus.focusAfter === 'khpPBtn');
+    rec(17, 'Definitive 2.7.0 Ascendant works offline in Android WebView (frame telemetry, 0.68x Emergency scaling, grain toggle, accessible Performance Lab, pause-menu focus restore, prefs backup)', (pOk && pauseFocusOk) ? 'PASS' : 'FAIL',
+      JSON.stringify(Object.assign({}, pRun ? Object.assign({}, pRun, { panelText: (pRun.panelText || '').slice(0, 160), readout: (pRun.readout || '').slice(0, 260) }) : { pRun }, { pauseFocus })));
   } catch (e) {
     rec(17, 'Definitive 2.7.0 Ascendant Android WebView verification', 'FAIL', 'error: ' + String(e).slice(0, 400));
   }

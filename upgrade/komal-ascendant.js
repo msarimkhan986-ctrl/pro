@@ -361,7 +361,7 @@
     if (!S.lastFrame) { S.lastFrame = now; S.windowStart = now; return; }
     var dt = now - S.lastFrame;
     S.lastFrame = now;
-    if (!(dt > 0) || dt > 500) {
+    if (!(dt > 0) || dt > 5000) {
       S.windowStart = now; S.windowFrames = 0; S.samples = [];
       return;
     }
@@ -504,11 +504,18 @@
     applyFlags();
     updateGrain(S.g || window.__G);
     var back = S.lastFocus;
-    if (back && document.contains(back) && typeof back.focus === 'function' &&
-        !(S.refs.panel && S.refs.panel.contains(back))) {
-      try { back.focus(); } catch (_) {}
-    }
     S.lastFocus = null;
+    var panel = S.refs.panel;
+    var restored = false;
+    if (back && back !== document.body && back !== document.documentElement &&
+        document.contains(back) && !(panel && panel.contains(back)) &&
+        typeof back.focus === 'function' && back.offsetParent !== null) {
+      try { back.focus({ preventScroll: true }); } catch (_) { try { back.focus(); } catch (_) {} }
+      restored = (document.activeElement === back);
+    }
+    if (!restored && panel && document.activeElement && panel.contains(document.activeElement)) {
+      try { document.activeElement.blur(); } catch (_) {}
+    }
     return status();
   }
 

@@ -1350,16 +1350,40 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       Math.abs(pRun.restored.actualRatio - pRun.restored.virtualRatio) < 0.03 &&
       pRun.ai && pRun.ai.state === 'chase' && pRun.ai.mission === 3 && pRun.ai.hp === 31 &&
       pRun.accessOpen && pRun.accessOpen.role === true && pRun.accessOpen.ariaHidden === 'false' && pRun.accessOpen.focusInside === true &&
-      pRun.panelClosed && pRun.panelClosed.open === false && pRun.panelClosed.ariaHidden === 'true' && pRun.panelClosed.focusInside === false && pRun.panelClosed.focusRestored === true &&
+      pRun.panelClosed && pRun.panelClosed.open === false && pRun.panelClosed.ariaHidden === 'true' && pRun.panelClosed.focusInside === false &&
       pRun.escapeClosed === false && pRun.stored && pRun.stored.perfMode === true && pRun.inBackup === true &&
       pRun.telemetry && pRun.telemetry.frames > 0 && pRun.telemetry.samples > 0 &&
       /Ascendant v2.7.0/.test(pRun.readout) && /FPS:/.test(pRun.readout) && /P95 frame:/.test(pRun.readout) && /Enemy state: chase/.test(pRun.readout) && /Mission 3/.test(pRun.readout) &&
       /Ascendant/.test(pRun.panelText) && /Automatic Performance Governor/.test(pRun.panelText) && /Emergency Performance Mode/.test(pRun.panelText) && /Cinematic Film Grain/.test(pRun.panelText));
-    rec(18, 'Definitive 2.7.0 Ascendant: frame telemetry, Emergency renderer 0.68x scaling, film grain toggle, accessible Performance Lab dialog, prefs in backup work offline', pOk ? 'PASS' : 'FAIL',
-      JSON.stringify(pRun ? Object.assign({}, pRun, { panelText: (pRun.panelText || '').slice(0, 160), readout: (pRun.readout || '').slice(0, 260) }) : pRun));
+    let pauseFocus = null;
+    try {
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(350);
+      pauseFocus = await page.evaluate(() => {
+        const b = document.getElementById('khpPBtn');
+        if (!b || b.offsetParent === null) return { visible: false, mode: window.__G ? window.__G.mode : null };
+        b.focus();
+        const focusBefore = document.activeElement ? document.activeElement.id : '';
+        b.click();
+        const panel = document.getElementById('khpPanel');
+        const opened = window.__KHP.status().panelOpen === true && panel && panel.classList.contains('on') && panel.contains(document.activeElement);
+        const c = document.getElementById('khpClose');
+        if (c) c.click();
+        const focusAfter = document.activeElement ? document.activeElement.id : '';
+        const closed = window.__KHP.status().panelOpen === false && panel && !panel.classList.contains('on') && !panel.contains(document.activeElement);
+        return { visible: true, focusBefore, opened: !!opened, closed: !!closed, focusAfter, focusRestored: focusAfter === 'khpPBtn' };
+      });
+      const curMode = await page.evaluate(() => window.__G ? window.__G.mode : null);
+      if (curMode === 'pause') { await page.keyboard.press('Escape'); await page.waitForTimeout(350); }
+      pauseFocus.modeAfterResume = await page.evaluate(() => window.__G ? window.__G.mode : null);
+    } catch (e) { pauseFocus = { err: String(e).slice(0, 200) }; }
+    const pauseFocusOk = !!(pauseFocus && pauseFocus.visible === true && pauseFocus.focusBefore === 'khpPBtn' && pauseFocus.opened === true && pauseFocus.closed === true && pauseFocus.focusRestored === true && pauseFocus.focusAfter === 'khpPBtn');
+    rec(18, 'Definitive 2.7.0 Ascendant: frame telemetry, Emergency renderer 0.68x scaling, film grain toggle, accessible Performance Lab dialog, pause-menu focus restore, prefs in backup work offline', (pOk && pauseFocusOk) ? 'PASS' : 'FAIL',
+      JSON.stringify(Object.assign({}, pRun ? Object.assign({}, pRun, { panelText: (pRun.panelText || '').slice(0, 160), readout: (pRun.readout || '').slice(0, 260) }) : { pRun }, { pauseFocus })));
     await page.waitForTimeout(250);
   } catch (e) {
     rec(18, 'Definitive 2.7.0 Ascendant layer verification', 'FAIL', 'error: ' + String(e).slice(0, 400));
+    await page.waitForTimeout(150);
   }
 
   // ---------- T9 + T10: network, errors, assets ----------

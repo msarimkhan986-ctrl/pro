@@ -1778,7 +1778,7 @@ async function main() {
           visible: opened.panelOpen, classOpen: !!(panel && panel.classList.contains('on')),
           role: !!(panel && panel.querySelector('[role="dialog"]')), ariaHidden: panel ? panel.getAttribute('aria-hidden') : null,
           focusInside: !!(panel && document.activeElement && panel.contains(document.activeElement)),
-          readout: readout.slice(0, 500), panelText: panelText.slice(0, 2000)
+          readout: readout, panelText: panelText
         };
         k.close();
         out.closed = { open: k.status().panelOpen, ariaHidden: panel ? panel.getAttribute('aria-hidden') : null, focusRestored: document.activeElement ? document.activeElement.id === 'khuBtn' : false };

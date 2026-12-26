@@ -83,11 +83,11 @@
     st.textContent = [
       '#k31Fx{position:fixed;inset:0;pointer-events:none;z-index:58;overflow:hidden;display:none}',
       '#k31Fx.on{display:block}',
-      '#k31Grade{position:absolute;inset:0;opacity:.9;mix-blend-mode:screen;background:linear-gradient(125deg,rgba(255,214,170,.085) 0%,rgba(255,255,255,0) 32%,rgba(96,148,170,.06) 68%,rgba(0,0,0,0) 100%);transition:opacity .6s ease}',
-      '#k31Vig{position:absolute;inset:0;box-shadow:inset 0 0 120px 30px rgba(0,0,0,.52);transition:box-shadow .8s ease}',
+      '#k31Grade{position:absolute;inset:0;opacity:.9;background:linear-gradient(125deg,rgba(255,214,170,.085) 0%,rgba(255,255,255,0) 32%,rgba(96,148,170,.06) 68%,rgba(0,0,0,0) 100%);transition:opacity .6s ease}',
+      '#k31Vig{position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 52%,rgba(0,0,0,.46) 100%);transition:opacity .8s ease}',
       '#k31Dust{position:absolute;inset:0;width:100%;height:100%}',
       'body.k31-kalm #k31Grade{opacity:.45}',
-      'body.k31-danger #k31Vig{box-shadow:inset 0 0 130px 38px rgba(64,8,8,.72)}',
+      'body.k31-danger #k31Vig{background:radial-gradient(ellipse at center,rgba(0,0,0,0) 42%,rgba(64,8,8,.68) 100%)}',
       'body.k31-danger #k31Grade{background:linear-gradient(125deg,rgba(255,170,140,.10) 0%,rgba(255,255,255,0) 35%,rgba(150,32,20,.10) 100%)}',
       'body.k31-no-art #k31Fx{display:none!important}',
       '#k31Modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(8,4,3,.74);z-index:9000;padding:18px}',
@@ -127,17 +127,21 @@
 
   function resetDust() {
     if (!S.dustCanvas) return;
-    S.dustW = window.innerWidth || 1;
-    S.dustH = window.innerHeight || 1;
-    S.dustCanvas.width = Math.max(1, Math.floor(S.dustW));
-    S.dustCanvas.height = Math.max(1, Math.floor(S.dustH));
+    var vw = Math.max(1, window.innerWidth || 1);
+    var vh = Math.max(1, window.innerHeight || 1);
+    var scale = Math.min(1, 640 / Math.max(vw, vh));
+    S.dustW = Math.max(1, Math.floor(vw * scale));
+    S.dustH = Math.max(1, Math.floor(vh * scale));
+    S.dustCanvas.width = S.dustW;
+    S.dustCanvas.height = S.dustH;
+    S.lastDustAt = 0;
     try { S.dustCtx = S.dustCanvas.getContext('2d'); } catch (_) { S.dustCtx = null; }
     S.dustParticles = [];
-    for (var i = 0; i < 30; i++) {
+    for (var i = 0; i < 24; i++) {
       S.dustParticles.push({
         x: Math.random() * S.dustW, y: Math.random() * S.dustH,
-        r: 0.7 + Math.random() * 1.6, vx: (Math.random() - 0.5) * 0.06,
-        vy: -0.012 - Math.random() * 0.035, a: 0.08 + Math.random() * 0.18,
+        r: 0.7 + Math.random() * 1.5, vx: (Math.random() - 0.5) * 0.05,
+        vy: -0.012 - Math.random() * 0.03, a: 0.08 + Math.random() * 0.18,
         p: Math.random() * Math.PI * 2
       });
     }
@@ -161,7 +165,11 @@
     }
     document.body.classList.toggle('k31-danger', danger > 0.55);
     document.body.classList.toggle('k31-kalm', danger < 0.12);
-    if (!S.dustCtx) return;
+    // Keep the optional dust layer light: capped resolution, ~8fps, and paused
+    // whenever the game frame rate is already under pressure.
+    if (!S.dustCtx || (S.fps > 0 && S.fps < 16)) return;
+    if (now - (S.lastDustAt || 0) < 120) return;
+    S.lastDustAt = now;
     var ctx = S.dustCtx, w = S.dustW, h = S.dustH;
     ctx.clearRect(0, 0, w, h);
     var arr = S.dustParticles;
@@ -939,7 +947,7 @@
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden && !S.raf) S.raf = window.requestAnimationFrame(frame);
     });
-    S.timer = window.setInterval(tick, 160);
+    S.timer = window.setInterval(tick, 220);
     S.raf = window.requestAnimationFrame(frame);
     tick();
   }

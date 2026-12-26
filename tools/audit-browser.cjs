@@ -1678,6 +1678,107 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.waitForTimeout(150);
   }
 
+  // ---------- T21: Final Polish 2.9.1 ----------
+  try {
+    const fRun = await page.evaluate(async () => {
+      const k = window.__KHS, g = window.__G;
+      if (!k || !g) return { err: 'missing-final-polish-or-game' };
+      const out = {};
+      if (g.mode !== 'play') {
+        const resume = document.getElementById('pRes');
+        if (resume) resume.click();
+        await new Promise((r) => setTimeout(r, 300));
+      }
+      out.mode0 = g.mode;
+      out.version = k.version;
+      out.prefKey = k.status().prefKey;
+      out.menuButton = !!document.getElementById('khfBtn');
+      out.pauseButton = !!document.getElementById('khfPBtn');
+      const origPrefs = localStorage.getItem(k.status().prefKey);
+      const save = {
+        m: g.m, day: g.day, mode: g.mode, state: g.mon ? g.mon.state : null,
+        diff: g.diff ? JSON.parse(JSON.stringify(g.diff)) : null,
+        hp: g.p ? g.p.hp : null, batt: g.p ? g.p.batt : null,
+        hide: g.p ? g.p.hide : undefined,
+        pos: g.p && g.p.pos ? { x: g.p.pos.x, z: g.p.pos.z } : null
+      };
+      try {
+        k.open();
+        const pst = k.status();
+        const panel = document.getElementById('k31Card');
+        out.open = {
+          panelOpen: pst.ui.panelOpen,
+          classOpen: !!(document.getElementById('k31Modal') && document.getElementById('k31Modal').classList.contains('on')),
+          role: pst.ui.role, ariaHidden: pst.ui.ariaHidden, focusInside: pst.ui.focusInside,
+          panelText: panel ? panel.innerText.slice(0, 800) : ''
+        };
+        k.close();
+        out.closed = { panelOpen: k.status().ui.panelOpen, ariaHidden: k.status().ui.ariaHidden };
+        const campaign = k.auditCampaign();
+        out.campaign = {
+          ok: campaign.ok, restored: campaign.restored, missionsOk: campaign.missionsOk,
+          missionCount: campaign.missions.length,
+          missions: campaign.missions.map(m => ({ n: m.mission, ok: m.ok, name: m.name, text: (m.objective && m.objective.text) || '', guide: !!m.guide })),
+          endings: campaign.endings
+        };
+        k.setPrefs({ artPolish: true, audioPolish: true, ambient: true, spatial: true });
+        await new Promise((r) => setTimeout(r, 1200));
+        const prof = k.profile();
+        out.profile = {
+          fps: prof.fps, samples: prof.fpsSamples, frames: prof.framesObserved,
+          drawCalls: prof.drawCalls, triangles: prof.triangles,
+          geometries: prof.geometries, textures: prof.textures,
+          jsHeapMB: prof.jsHeapMB, domNodes: prof.domNodes, longTasks: prof.longTasks,
+          renderer: prof.renderer, canvas: prof.canvas, avgFrameMs: prof.avgFrameMs,
+          worstFrameMs: prof.worstFrameMs, dpr: prof.dpr
+        };
+        const cue = k.playCue('whisper');
+        out.audio = { cueOk: cue.ok, cues: cue.cues, ctxState: cue.ctxState || null, status: k.status().audio };
+        await new Promise((r) => setTimeout(r, 350));
+        out.after = {
+          artVisible: !!document.getElementById('k31Fx') && document.getElementById('k31Fx').classList.contains('on'),
+          audioPref: k.status().prefs.audioPolish
+        };
+        const qa = k.runQA();
+        out.qa = { ok: qa.ok, calls: k.qa().calls, passed: k.qa().passed };
+        k.resetPrefs();
+        out.reset = { artPolish: k.status().prefs.artPolish, audioPolish: k.status().prefs.audioPolish };
+      } finally {
+        try {
+          if (origPrefs === null) localStorage.removeItem(k.status().prefKey);
+          else localStorage.setItem(k.status().prefKey, origPrefs);
+          k.setPrefs(JSON.parse(origPrefs || '{}'));
+          g.m = save.m; g.day = save.day;
+          if (g.mon && save.state !== null) g.mon.state = save.state;
+          if (g.p && save.hp !== null) g.p.hp = save.hp;
+          if (g.p && save.batt !== null) g.p.batt = save.batt;
+          if (g.p && save.hide !== undefined) g.p.hide = save.hide;
+          if (g.p && g.p.pos && save.pos) { g.p.pos.x = save.pos.x; g.p.pos.z = save.pos.z; }
+          if (save.diff) g.diff = JSON.parse(JSON.stringify(save.diff));
+          if (typeof g.UP === 'function') g.UP();
+        } catch (_) {}
+      }
+      return out;
+    });
+    const fOk = !!(fRun && !fRun.err && fRun.mode0 === 'play' && fRun.version === '2.9.1' &&
+      fRun.prefKey === 'komal-crown-prefs-v1' && fRun.menuButton === true && fRun.pauseButton === true &&
+      fRun.open && fRun.open.panelOpen === true && fRun.open.classOpen === true && fRun.open.ariaHidden === 'false' &&
+      fRun.open.role === true && fRun.open.focusInside === true && /Final Polish 2\.9\.1/.test(fRun.open.panelText) &&
+      fRun.closed && fRun.closed.panelOpen === false && fRun.closed.ariaHidden === 'true' &&
+      fRun.campaign && fRun.campaign.ok === true && fRun.campaign.restored === true && fRun.campaign.missionsOk === true &&
+      fRun.campaign.missionCount === 6 && fRun.campaign.endings && fRun.campaign.endings.good === true && fRun.campaign.endings.secret === true &&
+      fRun.profile && fRun.profile.samples > 0 && fRun.profile.frames > 0 && fRun.profile.domNodes > 0 && typeof fRun.profile.drawCalls === 'number' &&
+      fRun.audio && fRun.audio.cueOk === true && fRun.audio.cues >= 1 && fRun.audio.status &&
+      fRun.audio.status.convolver === true && typeof fRun.audio.status.master === 'number' && fRun.audio.status.master >= 0 &&
+      fRun.after && fRun.after.artVisible === true && fRun.qa && fRun.qa.ok === true && fRun.qa.calls >= 1 &&
+      fRun.reset && fRun.reset.artPolish === true && fRun.reset.audioPolish === true);
+    rec(21, 'Final Polish 2.9.1: offline art polish, layered ambient audio, six-mission/ending audit, observed runtime profile and QA dialog work', fOk ? 'PASS' : 'FAIL', JSON.stringify(fRun));
+    await page.waitForTimeout(200);
+  } catch (e) {
+    rec(21, 'Final Polish 2.9.1 layer verification', 'FAIL', 'error: ' + String(e).slice(0, 400));
+    await page.waitForTimeout(150);
+  }
+
   // ---------- T9 + T10: network, errors, assets ----------
   const nonLocal = requests.filter((u) => !u.startsWith('file://') && !u.startsWith('data:') && !u.startsWith('blob:'));
   const localOnly = requests.filter((u) => u.startsWith('file://'));

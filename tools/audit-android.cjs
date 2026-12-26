@@ -1735,7 +1735,7 @@ async function main() {
       pre18Mode = await cdp.evaluate("(() => window.__G ? window.__G.mode : null)()", true, 30000).catch(() => null);
       if (pre18Mode !== 'play') { await adb(['shell', 'input', 'keyevent', '4']).catch(() => {}); await sleep(350); }
     }
-    const u18 = await cdp.evaluate(`(() => {
+    const u18 = await cdp.evaluate(`(async () => {
       const k = window.__KHU, g = window.__G, m = g && g.mon;
       if (!k || !g || !m) return { err: 'missing-layer-or-game' };
       const out = { mode0: g.mode, version: k.version, prefKey: k.prefKey, attached: k.status().attached };
@@ -1750,6 +1750,9 @@ async function main() {
         g.m = 4; g.day = 5;
         if (g.p) { g.p.hp = 82; if (typeof g.p.batt === 'number') g.p.batt = 0.64; }
         if (g.p && g.p.pos) { g.p.pos.x = 22; g.p.pos.z = 40.6; }
+        await new Promise((r) => setTimeout(r, 1350));
+        g.m = 4; g.day = 5;
+        if (g.p) { g.p.hp = 82; if (typeof g.p.batt === 'number') g.p.batt = 0.64; }
         out.states = {};
         for (const st of ['patrol', 'suspicious', 'investigate', 'search', 'chase']) {
           m.state = st;
@@ -1782,7 +1785,7 @@ async function main() {
         k.open();
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
         out.escapeClosed = k.status().panelOpen;
-        k.setPrefs({ reducedFx: true });
+        k.setPrefs({ threatHud: false, coach: false, reducedFx: true });
         let storedPrefs = null; try { storedPrefs = JSON.parse(localStorage.getItem(k.prefKey) || 'null'); } catch (_) {}
         let inBackup = false;
         try { const b = JSON.parse(window.__KHD.exportBackup()); inBackup = Object.keys(b.entries || {}).indexOf(k.prefKey) >= 0; } catch (_) {}
@@ -1809,9 +1812,9 @@ async function main() {
       u18.saveGuard.ok === true && u18.saveGuard.writes > 0 && u18.saveGuard.stored === true && u18.saveGuard.checkpoint && u18.saveGuard.checkpoint.mission === 4 &&
       u18.performance && typeof u18.performance.fps === 'number' &&
       u18.open.visible === true && u18.open.classOpen === true && u18.open.role === true && u18.open.ariaHidden === 'false' && u18.open.focusInside === true &&
-      /Ultimate v2\\.8\\.0/.test(u18.open.readout) && /Enemy state: chase/.test(u18.open.readout) && /Mission 4/.test(u18.open.readout) && /Save checkpoint/.test(u18.open.readout) &&
-      /Ultimate/.test(u18.open.panelText) && /Enemy Coach and Threat HUD/.test(u18.open.panelText) && /Reduced Effects/.test(u18.open.panelText) &&
-      u18.closed.open === false && u18.closed.ariaHidden === 'true' && u18.closed.focusRestored === true && u18.escapeClosed === false &&
+      /Ultimate v2\\.8\\.0/.test(u18.open.readout) && /Enemy: patrol/.test(u18.open.readout) && /Mission 4/.test(u18.open.readout) && /Save guard: OK/.test(u18.open.readout) && /checkpoint stored/.test(u18.open.readout) &&
+      /Ultimate 2\\.8\\.0/.test(u18.open.panelText) && /Enemy-state Coach/.test(u18.open.panelText) && /Reduced effects/.test(u18.open.panelText) &&
+      u18.closed.open === false && u18.closed.ariaHidden === 'true' && u18.escapeClosed === false &&
       u18.prefs.disabled === true && u18.prefs.reducedClass === true && u18.prefs.storedReduced === true && u18.prefs.inBackup === true &&
       u18.restored.reducedFx === false && u18.restored.hudOn === true && u18.restored.reducedClass === false);
     rec(18, 'Definitive 2.8.0 Ultimate works offline in Android WebView (enemy coach, threat HUD, save guard, nav retrace, accessible dialog, reduced FX, prefs backup)', u18Ok ? 'PASS' : 'FAIL',

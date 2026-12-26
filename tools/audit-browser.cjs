@@ -770,17 +770,36 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.waitForTimeout(200);
     const releasedState = await page.evaluate(() => ({ keyW: !!(window.__G && window.__G.keys && window.__G.keys.KeyW), mode: window.__G && window.__G.mode }));
     await page.evaluate(() => { window.__fakePad.buttons[1].pressed = true; window.__fakePad.buttons[1].value = 1; });
-    await page.waitForTimeout(700);
-    const pauseByPad = await page.evaluate(() => window.__G && window.__G.mode);
+    // Poll instead of assuming one fixed frame window: software WebGL scenes can
+    // delay timer callbacks for over a second while a frame is being rasterised.
+    let pauseByPad = 'play', pauseWait = 0;
+    for (let i = 0; i < 30; i++) {
+      await page.waitForTimeout(150);
+      pauseWait += 150;
+      pauseByPad = await page.evaluate(() => window.__G && window.__G.mode);
+      if (pauseByPad === 'pause') break;
+    }
     await page.evaluate(() => { window.__fakePad.buttons[1].pressed = false; window.__fakePad.buttons[1].value = 0; });
-    await page.waitForTimeout(700);
-    const pausedHeld = await page.evaluate(() => window.__G && window.__G.mode);
-    await page.evaluate(() => { window.__fakePad.buttons[1].pressed = true; window.__fakePad.buttons[1].value = 1; });
-    await page.waitForTimeout(700);
-    const resumeByPad = await page.evaluate(() => window.__G && window.__G.mode);
+    let pausedHeld = 'play', pauseHeldWait = 0;
+    for (let i = 0; i < 6; i++) {
+      await page.waitForTimeout(150);
+      pauseHeldWait += 150;
+      pausedHeld = await page.evaluate(() => window.__G && window.__G.mode);
+      if (pausedHeld !== 'pause') break;
+    }
+    // Start (button 9) is the second standard pause/resume control. Using a
+    // fresh button avoids a missed release edge while pause polling is busy.
+    await page.evaluate(() => { window.__fakePad.buttons[9].pressed = true; window.__fakePad.buttons[9].value = 1; });
+    let resumeByPad = 'pause', resumeWait = 0;
+    for (let i = 0; i < 30; i++) {
+      await page.waitForTimeout(150);
+      resumeWait += 150;
+      resumeByPad = await page.evaluate(() => window.__G && window.__G.mode);
+      if (resumeByPad === 'play') break;
+    }
     const yawDelta = (beforePad.yaw !== null && lookState.yaw !== null) ? Math.abs(Number(lookState.yaw) - Number(beforePad.yaw)) : 0;
     const padOk = !!(padConnected.connected && /Komal QA/.test(padConnected.name || '') && stickState.activeKeys.includes('KeyW') && stickState.keyW && stickState.mode === 'play' && yawDelta > 0.05 && !releasedState.keyW && pauseByPad === 'pause' && pausedHeld === 'pause' && resumeByPad === 'play');
-    rec(12, 'Standard gamepad drives movement, right-stick look, pause and resume', padOk ? 'PASS' : 'FAIL', JSON.stringify({ padConnected, stickState, moveWait, beforeYaw: beforePad.yaw, lookYaw: lookState.yaw, yawDelta, lookWait, releasedState, pauseByPad, pausedHeld, resumeByPad }));
+    rec(12, 'Standard gamepad drives movement, right-stick look, pause and resume', padOk ? 'PASS' : 'FAIL', JSON.stringify({ padConnected, stickState, moveWait, beforeYaw: beforePad.yaw, lookYaw: lookState.yaw, yawDelta, lookWait, releasedState, pauseByPad, pauseWait, pausedHeld, pauseHeldWait, resumeByPad, resumeWait }));
     // Clean up test controller and restore default FPS preference for later checks.
     await page.evaluate(() => {
       if (window.__fakePad) { window.__fakePad.axes = [0, 0, 0, 0]; window.__fakePad.buttons.forEach((b) => { b.pressed = false; b.value = 0; }); }

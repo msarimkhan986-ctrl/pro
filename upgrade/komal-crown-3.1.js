@@ -559,6 +559,12 @@
     ][n - 1] || [];
     var low = t.toLowerCase(), lower = true;
     for (var i = 0; i < words.length; i++) if (low.indexOf(words[i]) >= 0) lower = false;
+    if (!lower && guide && guide.hint) {
+      t = String(guide.hint).trim();
+      low = t.toLowerCase();
+      lower = true;
+      for (var j = 0; j < words.length; j++) if (low.indexOf(words[j]) >= 0) lower = false;
+    }
     return { text: t, match: lower };
   }
 

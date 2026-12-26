@@ -10520,6 +10520,7 @@ three/build/three.module.js:
 
 
 
+
 <!-- KOMAL-CROWN-3.1-BEGIN -->
 <script id="komal-crown-3-layer">
 /*
@@ -11096,7 +11097,8 @@ three/build/three.module.js:
       g.m = n;
       if (typeof g.day === 'number') g.day = Math.min(5, Math.max(1, n > 5 ? 5 : Math.min(5, n)));
       if (typeof g.UP === 'function') g.UP();
-      var guide = guideOf(n);
+      var khl = window.__KHL;
+      var guide = khl && typeof khl.missionGuide === 'function' ? khl.missionGuide(n) : guideOf(n);
       var obj = missionText(n, guide);
       out.objective = obj;
       out.guide = guide;
@@ -11110,63 +11112,13 @@ three/build/three.module.js:
         objectiveHud: !!$('obj')
       };
       var mc = out.mechanics;
-      out.ok = !!(obj.text.length > 2 && guide && guide.mission === n && mc.torch && mc.health &&
-        mc.inventory && mc.enemyMonitor && mc.objectiveHud);
+      out.ok = !!(obj.text.length > 2 && obj.match && guide && guide.mission === n && mc.torch &&
+        mc.health && mc.inventory && mc.enemyMonitor && mc.saveApi && mc.objectiveHud);
       if (!out.ok) {
         if (obj.text.length <= 2) out.errors.push('objective text empty');
-        if (!guide) out.errors.push('guide unavailable');
-        if (!mc.objectiveHud) out.errors.push('objective HUD missing');
-      }
-    } catch (e) {
-      out.errors.push(String(e && e.message || e).slice(0, 140));
-    }
-    return out;
-  }
-
-  var __unusedMissionHelpers = function (n) {
-    var words = [
-      ['missing door key', 'the main door key', 'haveli entrance'],
-      ['pharmacy', 'peephole door', 'kitchen'],
-      ['fuse', 'three fuses', 'generator'],
-      ['ward b', 'exorcism book', 'ritual book'],
-      ['four items', 'ritual ingredients', 'five lamps', 'shama'],
-      ['exit door', 'escape', 'countdown']
-    ][n - 1] || [];
-    var low = t.toLowerCase(), lower = true;
-    for (var i = 0; i < words.length; i++) if (low.indexOf(words[i]) >= 0) lower = false;
-    return { text: t, match: lower };
-  }
-
-  function buildMissionSnapshot(n) {
-    var g = S.g;
-    var out = {
-      mission: n, name: MISSION_NAMES[n - 1], ok: false, objective: null,
-      guide: null, mechanics: {}, errors: []
-    };
-    try {
-      g.m = n;
-      if (typeof g.day === 'number') g.day = Math.min(5, Math.max(1, n > 5 ? 5 : Math.min(5, n)));
-      if (typeof g.UP === 'function') g.UP();
-      var obj = missionText(n);
-      var khl = window.__KHL;
-      var guide = khl && typeof khl.missionGuide === 'function' ? khl.missionGuide(n) : null;
-      out.objective = obj;
-      out.guide = guide;
-      out.mechanics = {
-        torch: !!(g.p && typeof g.p.batt === 'number'),
-        health: !!(g.p && typeof g.p.hp === 'number'),
-        inventory: !!(g.inv && typeof g.inv === 'object'),
-        enemyMonitor: !!(g.mon && typeof g.mon === 'object'),
-        boss: !!(g.bo && typeof g.bo === 'object') || !!(g.boss && typeof g.boss === 'object'),
-        saveApi: typeof g.save === 'function',
-        objectiveHud: !!$('obj')
-      };
-      var mc = out.mechanics;
-      out.ok = !!(obj.text.length > 2 && guide && guide.mission === n && mc.torch && mc.health &&
-        mc.inventory && mc.enemyMonitor && mc.objectiveHud);
-      if (!out.ok) {
-        if (obj.text.length <= 2) out.errors.push('objective text empty');
-        if (!guide) out.errors.push('guide unavailable');
+        if (!obj.match) out.errors.push('objective text does not match mission brief');
+        if (!guide || guide.mission !== n) out.errors.push('guide unavailable or wrong mission');
+        if (!mc.saveApi) out.errors.push('save API missing');
         if (!mc.objectiveHud) out.errors.push('objective HUD missing');
       }
     } catch (e) {
@@ -11196,10 +11148,18 @@ three/build/three.module.js:
       inv: g.inv ? Object.assign({}, g.inv) : null,
       stats: g.stats ? Object.assign({}, g.stats) : null
     };
+    function sameValue(a, b) { try { return JSON.stringify(a) === JSON.stringify(b); } catch (_) { return a === b; } }
+    function sameMap(a, b) {
+      if (!a || !b) return a === b;
+      var ak = Object.keys(a), bk = Object.keys(b);
+      if (ak.length !== bk.length) return false;
+      for (var i = 0; i < ak.length; i++) if (a[ak[i]] !== b[ak[i]]) return false;
+      return true;
+    }
     var pg = null, endsBackup = null, endsKind = null;
     var out = {
-      version: VERSION, missions: [], endings: { supported: false, good: false, secret: false },
-      restored: false, errors: []
+      version: VERSION, missions: [], endings: { supported: false, good: false, secret: false, journalUpdated: false, restored: false },
+      stateRestored: false, restored: false, objectivesMatched: false, objectivesDistinct: false, errors: []
     };
     try {
       pg = typeof g.PG === 'function' ? g.PG() : null;
@@ -11223,9 +11183,12 @@ three/build/three.module.js:
         out.endings.journalUpdated = out.endings.journeyBefore != null && out.endings.journeyAfter != null &&
           out.endings.journeyAfter > out.endings.journeyBefore;
       }
-      out.endings.ok = !!(out.endings.good && out.endings.secret);
       for (var n = 1; n <= 6; n++) out.missions.push(buildMissionSnapshot(n));
-      out.missionsOk = out.missions.length === 6 && out.missions.every(function (m) { return m.ok; });
+      out.objectivesMatched = out.missions.length === 6 && out.missions.every(function (m) { return !!(m.objective && m.objective.match); });
+      var objKeys = out.missions.map(function (m) { return m.objective ? String(m.objective.text || '').trim().toLowerCase() : ''; });
+      out.objectivesDistinct = objKeys.length === 6 && objKeys.every(function (k, i) { return k.length > 0 && objKeys.indexOf(k) === i; });
+      out.missionsOk = out.missions.length === 6 && out.missions.every(function (m) { return m.ok; }) &&
+        out.objectivesMatched && out.objectivesDistinct;
     } finally {
       try {
         g.m = save.m;
@@ -11237,14 +11200,26 @@ three/build/three.module.js:
         if (save.diff) g.diff = JSON.parse(JSON.stringify(save.diff));
         if (g.inv && save.inv) Object.keys(g.inv).forEach(function (k) { delete g.inv[k]; }); if (g.inv && save.inv) Object.assign(g.inv, save.inv);
         if (g.stats && save.stats) Object.keys(g.stats).forEach(function (k) { delete g.stats[k]; }); if (g.stats && save.stats) Object.assign(g.stats, save.stats);
-        if (pg && endsKind === 'array') pg.ends = endsBackup;
-        else if (pg && endsKind === 'object') pg.ends = endsBackup;
+        if (pg && endsKind) pg.ends = endsBackup;
+        if (pg && endsKind) out.endings.restored = sameValue(pg.ends, endsBackup);
+        else out.endings.restored = !pg;
+        out.endings.ok = !!(out.endings.good && out.endings.secret && out.endings.journalUpdated && out.endings.restored);
         if (typeof g.UP === 'function') g.UP();
         if (window.__KHL && window.__KHL.refresh) window.__KHL.refresh();
         if (window.__KHD && window.__KHD.refresh) window.__KHD.refresh();
         if (window.__KHU && window.__KHU.refresh) window.__KHU.refresh();
         if (window.__KHR && window.__KHR.refresh) window.__KHR.refresh();
-        out.restored = g.m === save.m;
+        out.stateRestored = !!(
+          g.m === save.m && g.day === save.day &&
+          (save.state === null || !g.mon || g.mon.state === save.state) &&
+          (save.hp === null || !g.p || g.p.hp === save.hp) &&
+          (save.batt === null || !g.p || g.p.batt === save.batt) &&
+          (!save.pos || !g.p || !g.p.pos || (g.p.pos.x === save.pos.x && g.p.pos.z === save.pos.z)) &&
+          (!save.diff || sameValue(g.diff, save.diff)) &&
+          (!save.inv || !g.inv || sameMap(g.inv, save.inv)) &&
+          (!save.stats || !g.stats || sameMap(g.stats, save.stats))
+        );
+        out.restored = !!(out.stateRestored && out.endings.restored);
       } catch (e) { out.errors.push('restore failed: ' + String(e && e.message || e).slice(0, 100)); }
     }
     out.ok = !!(out.missionsOk && out.endings.ok && out.restored && out.errors.length === 0);
@@ -11255,7 +11230,9 @@ three/build/three.module.js:
     S.testCalls = 0; S.testPassed = 0;
     var campaign = auditCampaign();
     var prof = profile();
-    var ok = !!(campaign.ok && prof && prof.framesObserved >= 0 && S.errors === 0);
+    var live = !!(S.g && S.g.mode === 'play');
+    var observed = !live || !!(prof && prof.framesObserved > 0 && prof.fpsSamples > 0);
+    var ok = !!(campaign.ok && prof && prof.domNodes > 0 && observed && S.errors === 0);
     if (ok) S.testPassed = 1;
     S.testCalls = Math.max(1, S.testCalls);
     S.lastQA = { version: VERSION, ok: ok, campaign: campaign, profile: prof };

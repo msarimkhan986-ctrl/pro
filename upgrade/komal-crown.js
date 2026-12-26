@@ -628,7 +628,7 @@
     }, 220);
   }
 
-  window.__KHR = {
+  window.__KHF = {
     version: VERSION,
     status: status,
     open: openPanel,
@@ -645,6 +645,7 @@
     refresh: function () { updateReadout(); return status(); },
     prefs: function () { return { difficulty: prefs.difficulty, stingers: !!prefs.stingers }; }
   };
+  window.__KHR = window.__KHF; // compatibility alias
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);

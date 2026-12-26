@@ -742,7 +742,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       return { x, z, yaw: p.yaw, mode: g && g.mode };
     });
     await page.evaluate(() => { window.__fakePad.axes = [0, -1, 0, 0]; });
-    let stickState = { activeKeys: [], keyW: false, mode: window.__G && window.__G.mode }, moveWait = 0;
+    let stickState = { activeKeys: [], keyW: false, mode: null }, moveWait = 0;
     for (let i = 0; i < 20; i++) {
       await page.waitForTimeout(150);
       moveWait += 150;
@@ -1568,7 +1568,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const failedCount = results.filter((r) => r.status === 'FAIL').length;
   if (failedCount) {
     for (const fail of results.filter((r) => r.status === 'FAIL')) {
-      console.log(`FAIL_CHECK T${fail.id}: ${fail.name} :: ${String(fail.detail || '').slice(0, 450)}`);
+      console.log(`FAIL_CHECK T${fail.task}: ${fail.name} :: ${String(fail.detail || '').slice(0, 450)}`);
     }
   }
   console.log(failedCount ? `\nAUDIT RESULT: FAIL (${failedCount} failing checks)` : '\nAUDIT RESULT: ALL PASSED');

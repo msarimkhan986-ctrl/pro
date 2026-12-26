@@ -614,6 +614,8 @@
     prefs = Object.assign({}, DEFAULTS);
     savePrefs();
     if (S.sync) S.sync();
+    var g = S.g || window.__G;
+    if (g) updateHud(g, S.enemyState, S.danger, coachFor(g, S.enemyState, S.danger));
     applyFlags();
     updateReadout();
     return status();

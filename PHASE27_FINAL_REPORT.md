@@ -23,7 +23,7 @@ Verified source commit: `6b1e8aac3a8fdeb884857529deda455b3088adb8`
 - GitHub Actions run: **51951134374** — **SUCCESS**
   - `build-apk`: SUCCESS
   - `emulator-audit`: SUCCESS
-- Android report `ANDROID_EMULATOR_AUDIT.txt` from the release was inspected; all recorded tasks in the final report are PASS.
+- Android report `ANDROID_EMULATOR_AUDIT.txt` from the release was inspected; **27 PASS entries / 0 FAIL** in the final report summary.
 - Key PASS evidence:
   - **T17 2.7.0 Ascendant in Android WebView: PASS** — version `2.7.0`, prefs key `komal-ascendant-prefs-v1`, base resolution scale back to 1.00 after reversible test, Emergency mode scale 0.68 / level 2 / buffer 155×246, film grain off + class off, settings restored, prefs included in backup, pause-menu focus restored (`focusRestored: true`), telemetry readout populated.
   - **T16 2.6.1 Director's Cut: PASS**

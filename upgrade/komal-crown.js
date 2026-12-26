@@ -101,7 +101,7 @@
       h1 = (h1 + ((h1 << 1) + (h1 << 4) + (h1 << 7) + (h1 << 8) + (h1 << 24))) >>> 0;
       h2 = (h2 + c + ((h2 << 6) >>> 0) + ((h2 << 16) >>> 0)) >>> 0;
     }
-    return ('00000000' + ((h1 >>> 0) + ((h2 >>> 0) * 0x100000001b3 % 0xffffffff)) .toString(16)).slice(-8) + '-' + (h2 >>> 0).toString(16);
+    return ('00000000' + (h1 >>> 0).toString(16)).slice(-8) + '-' + (h2 >>> 0).toString(16);
   }
   function metaOf(data) {
     if (!data || typeof data !== 'object') return null;

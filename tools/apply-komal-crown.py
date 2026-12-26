@@ -35,21 +35,23 @@ def strip_block(html: str) -> str:
 
 
 def ensure_allowlist(text: str, label: str) -> str:
-    if f"'{NEW_KEYS[0]}': true" in text:
+    if "'komal-crown-prefs-v1': true" in text:
         return text
-    marker = "    'komal-ultimate-prefs-v1': true\n  };"
-    if marker not in text:
-        marker = "    'komal-ascendant-prefs-v1': true\n  };"
-    if marker not in text:
+    candidates = [
+        "    'komal-ultimate-prefs-v1': true\n  };",
+        "    'komal-ascendant-prefs-v1': true\n  };",
+    ]
+    marker = next((m for m in candidates if m in text), None)
+    if marker is None:
         raise SystemExit(f"ERROR: profile allowlist marker not found in {label}")
     closing = "  };"
-    head = marker[: -len(closing)]
+    head = marker[:-len(closing)].rstrip("\n")
+    if head.rstrip().endswith(","):
+        head = head.rstrip()
+    else:
+        head = head.rstrip() + ","
     extra = "".join(f"    '{key}': true\n" for key in NEW_KEYS)
-    replacement = head.rstrip("\n") + ",\n" + extra + closing
-    # The original marker already ended with the previous key without a comma.
-    replacement = replacement.replace(
-        "true\n", "true,\n", 1
-    ) if False else replacement
+    replacement = head + "\n" + extra + closing
     print(f"ALLOWLIST UPDATED: {label}")
     return text.replace(marker, replacement, 1)
 

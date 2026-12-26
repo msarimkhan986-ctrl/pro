@@ -1387,6 +1387,117 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.waitForTimeout(150);
   }
 
+  // ---------- T19: Definitive 2.8.0 Ultimate (threat coach, accessible dialog, save guard, nav telemetry, reduced FX) ----------
+  try {
+    const uRun = await page.evaluate(async () => {
+      const k = window.__KHU, g = window.__G, m = g && g.mon;
+      if (!k || !g || !m) return { err: 'missing-layer-or-game' };
+      const out = { mode0: g.mode, version: k.version, prefKey: k.prefKey, attached: k.status().attached };
+      const save = {
+        m: g.m, day: g.day, state: m.state,
+        hp: g.p && typeof g.p.hp === 'number' ? g.p.hp : null,
+        batt: g.p && typeof g.p.batt === 'number' ? g.p.batt : null,
+        hide: g.p ? g.p.hide : undefined,
+        pos: g.p && g.p.pos ? { x: g.p.pos.x, z: g.p.pos.z } : null
+      };
+      try {
+        g.m = 4; g.day = 5;
+        if (g.p) { g.p.hp = 82; if (typeof g.p.batt === 'number') g.p.batt = 0.64; }
+        g.p && g.p.pos && (g.p.pos.x = 22, g.p.pos.z = 40.6);
+        const states = ['patrol', 'suspicious', 'investigate', 'search', 'chase'];
+        out.states = {};
+        for (const st of states) {
+          m.state = st;
+          if (g.p && g.p.pos) { g.p.pos.x = st === 'chase' ? 24 : 22; g.p.pos.z = 40.6; }
+          const r = k.refresh();
+          out.states[st] = {
+            state: r.enemy.state, danger: r.enemy.danger, tension: r.enemy.tension,
+            coach: r.coach.text, threat: r.coach.threat, threatClass: r.hud.threatClass,
+            panicClass: r.hud.panicClass, history: r.enemy.history.length,
+            hudOn: r.hud.on, live: r.accessibility.coachLive
+          };
+        }
+        m.state = 'patrol';
+        if (g.p) g.p.hp = 24;
+        out.lowHp = k.refresh().coach.text;
+        if (g.p && g.p.pos) { g.p.pos.x = 21.2; g.p.pos.z = 39.8; }
+        const moved = k.refresh();
+        out.nav = { distance: moved.navigation.distance, pathPoints: moved.navigation.pathPoints, waypoint: moved.navigation.waypoint, hint: moved.navigation.hint };
+        out.saveGuard = { ok: moved.saveGuard.ok, writes: moved.saveGuard.writes, snapshots: moved.saveGuard.snapshots, stored: moved.saveGuard.stored, checkpoint: moved.saveGuard.checkpoint };
+        out.performance = moved.performance;
+
+        const btn = document.getElementById('khuBtn');
+        if (btn) btn.focus();
+        const opened = k.open();
+        const panel = document.getElementById('khuPanel');
+        const focusInOpen = !!(panel && document.activeElement && panel.contains(document.activeElement));
+        const readout = document.getElementById('khuReadout') ? document.getElementById('khuReadout').innerText : '';
+        const panelText = panel ? panel.innerText : '';
+        out.open = {
+          visible: opened.panelOpen, classOpen: !!(panel && panel.classList.contains('on')),
+          role: !!(panel && panel.querySelector('[role="dialog"]')),
+          ariaHidden: panel ? panel.getAttribute('aria-hidden') : null, focusInside: focusInOpen,
+          readout: readout.slice(0, 500), panelText: panelText.slice(0, 1000)
+        };
+        k.close();
+        out.closed = {
+          open: k.status().panelOpen, ariaHidden: panel ? panel.getAttribute('aria-hidden') : null,
+          focusRestored: document.activeElement ? document.activeElement.id === 'khuBtn' : false
+        };
+        k.open();
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        out.escapeClosed = k.status().panelOpen;
+        k.setPrefs({ reducedFx: true });
+        let storedPrefs = null; try { storedPrefs = JSON.parse(localStorage.getItem(k.prefKey) || 'null'); } catch (_) {}
+        let inBackup = false;
+        try { const b = JSON.parse(window.__KHD.exportBackup()); inBackup = Object.keys(b.entries || {}).indexOf(k.prefKey) >= 0; } catch (_) {}
+        out.prefs = {
+          disabled: k.status().hud.on === false, reducedClass: k.status().hud.reducedClass,
+          storedReduced: storedPrefs && storedPrefs.reducedFx === true, inBackup: inBackup
+        };
+        const restored = k.resetPrefs();
+        out.restored = { reducedFx: restored.prefs.reducedFx, hudOn: restored.hud.on, reducedClass: restored.hud.reducedClass };
+        await new Promise((resolve) => setTimeout(resolve, 240));
+      } finally {
+        try {
+          g.m = save.m; g.day = save.day; m.state = save.state;
+          if (g.p && save.hp !== null) g.p.hp = save.hp;
+          if (g.p && save.batt !== null) g.p.batt = save.batt;
+          if (g.p && save.hide !== undefined) g.p.hide = save.hide;
+          if (g.p && g.p.pos && save.pos) { g.p.pos.x = save.pos.x; g.p.pos.z = save.pos.z; }
+          k.close(); k.resetPrefs(); k.refresh();
+        } catch (_) {}
+      }
+      return out;
+    });
+    const uOk = !!(uRun && !uRun.err && uRun.mode0 === 'play' && uRun.version === '2.8.0' && uRun.prefKey === 'komal-ultimate-prefs-v1' && uRun.attached === true &&
+      uRun.states && ['patrol', 'suspicious', 'investigate', 'search', 'chase'].every((st) => uRun.states[st] && uRun.states[st].state === st && uRun.states[st].hudOn === true && uRun.states[st].live === 'polite' && uRun.states[st].coach && uRun.states[st].coach.length > 14) &&
+      uRun.states.patrol.danger < uRun.states.investigate.danger && uRun.states.investigate.danger < uRun.states.chase.danger &&
+      uRun.states.chase.threat === true && uRun.states.chase.threatClass === true && uRun.states.chase.panicClass === true &&
+      uRun.states.patrol.threatClass === false && uRun.states.patrol.history >= 1 &&
+      /medkit|Low health/i.test(uRun.lowHp || '') &&
+      uRun.nav.distance > 0 && uRun.nav.pathPoints > 0 && !!uRun.nav.waypoint && !!uRun.nav.hint &&
+      uRun.saveGuard.ok === true && uRun.saveGuard.writes > 0 && uRun.saveGuard.snapshots > 0 && uRun.saveGuard.stored === true && uRun.saveGuard.checkpoint && uRun.saveGuard.checkpoint.mission === 4 &&
+      uRun.performance && typeof uRun.performance.fps === 'number' &&
+      uRun.open.visible === true && uRun.open.classOpen === true && uRun.open.role === true && uRun.open.ariaHidden === 'false' && uRun.open.focusInside === true &&
+      /Ultimate v2\.8\.0/.test(uRun.open.readout) && /Enemy state: chase/.test(uRun.open.readout) && /Mission 4/.test(uRun.open.readout) && /Save checkpoint/.test(uRun.open.readout) &&
+      /Ultimate/.test(uRun.open.panelText) && /Enemy Coach and Threat HUD/.test(uRun.open.panelText) && /Reduced Effects/.test(uRun.open.panelText) &&
+      uRun.closed.open === false && uRun.closed.ariaHidden === 'true' && uRun.closed.focusRestored === true && uRun.escapeClosed === false &&
+      uRun.prefs.disabled === true && uRun.prefs.reducedClass === true && uRun.prefs.storedReduced === true && uRun.prefs.inBackup === true &&
+      uRun.restored.reducedFx === false && uRun.restored.hudOn === true && uRun.restored.reducedClass === false);
+    rec(19, 'Definitive 2.8.0 Ultimate: enemy-state coach/threat HUD, panic guidance, save guard snapshots, navigation retrace, accessible dialog, reduced-FX and prefs backup work offline', uOk ? 'PASS' : 'FAIL',
+      JSON.stringify({
+        version: uRun && uRun.version, mode0: uRun && uRun.mode0,
+        states: uRun && uRun.states ? Object.keys(uRun.states).reduce((a, key) => { const s = uRun.states[key]; a[key] = { state: s.state, danger: s.danger, coach: s.coach.slice(0, 60), threatClass: s.threatClass }; return a; }, {}) : null,
+        nav: uRun && uRun.nav, saveGuard: uRun && uRun.saveGuard, open: uRun && uRun.open ? { visible: uRun.open.visible, focusInside: uRun.open.focusInside, panelText: uRun.open.panelText.slice(0, 160) } : null,
+        closed: uRun && uRun.closed, prefs: uRun && uRun.prefs, restored: uRun && uRun.restored, err: uRun && uRun.err
+      }));
+    await page.waitForTimeout(250);
+  } catch (e) {
+    rec(19, 'Definitive 2.8.0 Ultimate layer verification', 'FAIL', 'error: ' + String(e).slice(0, 400));
+    await page.waitForTimeout(150);
+  }
+
   // ---------- T9 + T10: network, errors, assets ----------
   const nonLocal = requests.filter((u) => !u.startsWith('file://') && !u.startsWith('data:') && !u.startsWith('blob:'));
   const localOnly = requests.filter((u) => u.startsWith('file://'));

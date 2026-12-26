@@ -1725,6 +1725,101 @@ async function main() {
     rec(17, 'Definitive 2.7.0 Ascendant Android WebView verification', 'FAIL', 'error: ' + String(e).slice(0, 400));
   }
 
+  // ---------- T18: Definitive 2.8.0 Ultimate (threat coach, accessible dialog, save guard, nav telemetry, reduced FX) ----------
+  console.log('stage=10c T18 Ultimate at ' + new Date().toISOString());
+  try {
+    let pre18Mode = await cdp.evaluate("(() => window.__G ? window.__G.mode : null)()", true, 30000).catch(() => null);
+    if (pre18Mode !== 'play') {
+      await tap('#pRes').catch(() => {});
+      await sleep(300);
+      pre18Mode = await cdp.evaluate("(() => window.__G ? window.__G.mode : null)()", true, 30000).catch(() => null);
+      if (pre18Mode !== 'play') { await adb(['shell', 'input', 'keyevent', '4']).catch(() => {}); await sleep(350); }
+    }
+    const u18 = await cdp.evaluate(`(() => {
+      const k = window.__KHU, g = window.__G, m = g && g.mon;
+      if (!k || !g || !m) return { err: 'missing-layer-or-game' };
+      const out = { mode0: g.mode, version: k.version, prefKey: k.prefKey, attached: k.status().attached };
+      const save = {
+        m: g.m, day: g.day, state: m.state,
+        hp: g.p && typeof g.p.hp === 'number' ? g.p.hp : null,
+        batt: g.p && typeof g.p.batt === 'number' ? g.p.batt : null,
+        hide: g.p ? g.p.hide : undefined,
+        pos: g.p && g.p.pos ? { x: g.p.pos.x, z: g.p.pos.z } : null
+      };
+      try {
+        g.m = 4; g.day = 5;
+        if (g.p) { g.p.hp = 82; if (typeof g.p.batt === 'number') g.p.batt = 0.64; }
+        if (g.p && g.p.pos) { g.p.pos.x = 22; g.p.pos.z = 40.6; }
+        out.states = {};
+        for (const st of ['patrol', 'suspicious', 'investigate', 'search', 'chase']) {
+          m.state = st;
+          if (g.p && g.p.pos) { g.p.pos.x = st === 'chase' ? 24 : 22; g.p.pos.z = 40.6; }
+          const r = k.refresh();
+          out.states[st] = { state: r.enemy.state, danger: r.enemy.danger, coach: r.coach.text, threat: r.coach.threat, threatClass: r.hud.threatClass, panicClass: r.hud.panicClass, hudOn: r.hud.on, live: r.accessibility.coachLive };
+        }
+        m.state = 'patrol';
+        if (g.p) g.p.hp = 24;
+        out.lowHp = k.refresh().coach.text;
+        if (g.p && g.p.pos) { g.p.pos.x = 21.2; g.p.pos.z = 39.8; }
+        const moved = k.refresh();
+        out.nav = { distance: moved.navigation.distance, pathPoints: moved.navigation.pathPoints, waypoint: moved.navigation.waypoint, hint: moved.navigation.hint };
+        out.saveGuard = { ok: moved.saveGuard.ok, writes: moved.saveGuard.writes, stored: moved.saveGuard.stored, checkpoint: moved.saveGuard.checkpoint };
+        out.performance = moved.performance;
+        const btn = document.getElementById('khuBtn');
+        if (btn) btn.focus();
+        const opened = k.open();
+        const panel = document.getElementById('khuPanel');
+        const readout = document.getElementById('khuReadout') ? document.getElementById('khuReadout').innerText : '';
+        const panelText = panel ? panel.innerText : '';
+        out.open = {
+          visible: opened.panelOpen, classOpen: !!(panel && panel.classList.contains('on')),
+          role: !!(panel && panel.querySelector('[role="dialog"]')), ariaHidden: panel ? panel.getAttribute('aria-hidden') : null,
+          focusInside: !!(panel && document.activeElement && panel.contains(document.activeElement)),
+          readout: readout.slice(0, 500), panelText: panelText.slice(0, 900)
+        };
+        k.close();
+        out.closed = { open: k.status().panelOpen, ariaHidden: panel ? panel.getAttribute('aria-hidden') : null, focusRestored: document.activeElement ? document.activeElement.id === 'khuBtn' : false };
+        k.open();
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        out.escapeClosed = k.status().panelOpen;
+        k.setPrefs({ reducedFx: true });
+        let storedPrefs = null; try { storedPrefs = JSON.parse(localStorage.getItem(k.prefKey) || 'null'); } catch (_) {}
+        let inBackup = false;
+        try { const b = JSON.parse(window.__KHD.exportBackup()); inBackup = Object.keys(b.entries || {}).indexOf(k.prefKey) >= 0; } catch (_) {}
+        out.prefs = { disabled: k.status().hud.on === false, reducedClass: k.status().hud.reducedClass, storedReduced: storedPrefs && storedPrefs.reducedFx === true, inBackup: inBackup };
+        const restored = k.resetPrefs();
+        out.restored = { reducedFx: restored.prefs.reducedFx, hudOn: restored.hud.on, reducedClass: restored.hud.reducedClass };
+      } finally {
+        try {
+          g.m = save.m; g.day = save.day; m.state = save.state;
+          if (g.p && save.hp !== null) g.p.hp = save.hp;
+          if (g.p && save.batt !== null) g.p.batt = save.batt;
+          if (g.p && save.hide !== undefined) g.p.hide = save.hide;
+          if (g.p && g.p.pos && save.pos) { g.p.pos.x = save.pos.x; g.p.pos.z = save.pos.z; }
+          k.close(); k.resetPrefs(); k.refresh();
+        } catch (_) {}
+      }
+      return out;
+    })()`, true, 30000);
+    const u18Ok = !!(u18 && !u18.err && u18.mode0 === 'play' && u18.version === '2.8.0' && u18.prefKey === 'komal-ultimate-prefs-v1' && u18.attached === true &&
+      u18.states && ['patrol', 'suspicious', 'investigate', 'search', 'chase'].every((st) => u18.states[st] && u18.states[st].state === st && u18.states[st].hudOn === true && u18.states[st].live === 'polite' && u18.states[st].coach && u18.states[st].coach.length > 14) &&
+      u18.states.patrol.danger < u18.states.investigate.danger && u18.states.investigate.danger < u18.states.chase.danger &&
+      u18.states.chase.threat === true && u18.states.chase.threatClass === true && u18.states.chase.panicClass === true && u18.states.patrol.threatClass === false &&
+      /medkit|Low health/i.test(u18.lowHp || '') && u18.nav.distance > 0 && u18.nav.pathPoints > 0 && !!u18.nav.waypoint && !!u18.nav.hint &&
+      u18.saveGuard.ok === true && u18.saveGuard.writes > 0 && u18.saveGuard.stored === true && u18.saveGuard.checkpoint && u18.saveGuard.checkpoint.mission === 4 &&
+      u18.performance && typeof u18.performance.fps === 'number' &&
+      u18.open.visible === true && u18.open.classOpen === true && u18.open.role === true && u18.open.ariaHidden === 'false' && u18.open.focusInside === true &&
+      /Ultimate v2\\.8\\.0/.test(u18.open.readout) && /Enemy state: chase/.test(u18.open.readout) && /Mission 4/.test(u18.open.readout) && /Save checkpoint/.test(u18.open.readout) &&
+      /Ultimate/.test(u18.open.panelText) && /Enemy Coach and Threat HUD/.test(u18.open.panelText) && /Reduced Effects/.test(u18.open.panelText) &&
+      u18.closed.open === false && u18.closed.ariaHidden === 'true' && u18.closed.focusRestored === true && u18.escapeClosed === false &&
+      u18.prefs.disabled === true && u18.prefs.reducedClass === true && u18.prefs.storedReduced === true && u18.prefs.inBackup === true &&
+      u18.restored.reducedFx === false && u18.restored.hudOn === true && u18.restored.reducedClass === false);
+    rec(18, 'Definitive 2.8.0 Ultimate works offline in Android WebView (enemy coach, threat HUD, save guard, nav retrace, accessible dialog, reduced FX, prefs backup)', u18Ok ? 'PASS' : 'FAIL',
+      JSON.stringify(u18 ? Object.assign({}, u18, { open: u18.open ? { visible: u18.open.visible, classOpen: u18.open.classOpen, role: u18.open.role, ariaHidden: u18.open.ariaHidden, focusInside: u18.open.focusInside, readout: (u18.open.readout || '').slice(0, 240), panelText: (u18.open.panelText || '').slice(0, 160) } : null }) : { u18 }));
+  } catch (e) {
+    rec(18, 'Definitive 2.8.0 Ultimate Android WebView verification', 'FAIL', 'error: ' + String(e).slice(0, 400));
+  }
+
   // ---------- T9 + T10: network, errors, process health, logcat ----------
   console.log('stage=11 T9/T10 network/errors/logcat at ' + new Date().toISOString());
   ensureAdb(30000);

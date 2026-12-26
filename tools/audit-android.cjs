@@ -1972,7 +1972,7 @@ async function main() {
       pre20Mode = await cdp.evaluate("(() => window.__G ? window.__G.mode : null)()", true, 30000).catch(() => null);
     }
     const f20 = await cdp.evaluate(`(async () => {
-      const k = window.__KHF, g = window.__G;
+      const k = window.__KHS, g = window.__G;
       if (!k || !g) return { err: 'missing-final-polish-or-game' };
       const out = {};
       out.mode0 = g.mode;

@@ -12,13 +12,13 @@
  * Preferences are stored offline in komal-crown-prefs-v1, which is already in
  * the checksummed profile backup allowlist via Crown 2.9.0.
  *
- * Public API: window.__KHF
+ * Public API: window.__KHS
  */
 (function () {
   'use strict';
 
   var VERSION = '2.9.1';
-  if (window.__KHF && window.__KHF.version) return;
+  if (window.__KHS && window.__KHS.version) return;
 
   var PREF_KEY = 'komal-crown-prefs-v1';
   var DEFAULTS = { artPolish: true, audioPolish: true, spatial: true, ambient: true };
@@ -838,7 +838,7 @@
     tick();
   }
 
-  window.__KHF = {
+  window.__KHS = {
     version: VERSION,
     prefKey: PREF_KEY,
     open: openPanel,

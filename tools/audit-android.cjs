@@ -2000,8 +2000,9 @@ async function main() {
         const campaign = k.auditCampaign();
         out.campaign = {
           ok: campaign.ok, restored: campaign.restored, missionsOk: campaign.missionsOk,
-          missionCount: campaign.missions.length,
-          missions: campaign.missions.map(m => ({ n: m.mission, ok: m.ok, name: m.name, text: (m.objective && m.objective.text) || '' })),
+          missionCount: campaign.missions.length, objectivesMatched: campaign.objectivesMatched, objectivesDistinct: campaign.objectivesDistinct,
+          stateRestored: campaign.stateRestored,
+          missions: campaign.missions.map(m => ({ n: m.mission, ok: m.ok, name: m.name, text: (m.objective && m.objective.text) || '', match: !!(m.objective && m.objective.match) })),
           endings: campaign.endings
         };
         k.setPrefs({ artPolish: true, audioPolish: true, ambient: true, spatial: true });
@@ -2036,11 +2037,12 @@ async function main() {
       f20.open && f20.open.panelOpen === true && f20.open.classOpen === true && f20.open.role === true && f20.open.ariaHidden === 'false' && f20.open.focusInside === true &&
       /Final Polish 2\.9\.1/.test(f20.open.panelText || '') && f20.closed && f20.closed.panelOpen === false && f20.closed.ariaHidden === 'true' &&
       f20.campaign && f20.campaign.ok === true && f20.campaign.restored === true && f20.campaign.missionsOk === true && f20.campaign.missionCount === 6 &&
-      f20.campaign.endings && f20.campaign.endings.good === true && f20.campaign.endings.secret === true &&
+      f20.campaign.objectivesMatched === true && f20.campaign.objectivesDistinct === true && f20.campaign.stateRestored === true &&
+      f20.campaign.endings && f20.campaign.endings.good === true && f20.campaign.endings.secret === true && f20.campaign.endings.journalUpdated === true && f20.campaign.endings.restored === true &&
       f20.profile && f20.profile.samples > 0 && f20.profile.frames > 0 && f20.profile.domNodes > 0 && typeof f20.profile.drawCalls === 'number' &&
       f20.audio && f20.audio.cueOk === true && f20.audio.cues >= 1 && f20.audio.status && f20.audio.status.convolver === true && typeof f20.audio.status.master === 'number' && f20.audio.status.master >= 0 &&
       f20.after && f20.after.artVisible === true && f20.qa && f20.qa.ok === true && f20.qa.calls >= 1 &&
-      f20.reset && f20.reset.artPolish === true && f20.reset.audioPolish === true);
+      f20.qa.passed >= 1 && f20.reset && f20.reset.artPolish === true && f20.reset.audioPolish === true);
     rec(20, 'Final Polish 2.9.1 works offline on Android emulator (art polish, layered ambient audio, campaign/ending audit, runtime profile, QA)', f20Ok ? 'PASS' : 'FAIL',
       JSON.stringify({ version: f20 && f20.version, profile: f20 && f20.profile, campaign: f20 && f20.campaign ? { ok: f20.campaign.ok, missionsOk: f20.campaign.missionsOk, endings: f20.campaign.endings, restored: f20.campaign.restored } : null, qa: f20 && f20.qa, open: f20 && f20.open ? { panelOpen: f20.open.panelOpen, role: f20.open.role, ariaHidden: f20.open.ariaHidden, focusInside: f20.open.focusInside, panelText: (f20.open.panelText || '').slice(0, 120) } : null, audio: f20 && f20.audio, err: f20 && f20.err }));
   } catch (e) {

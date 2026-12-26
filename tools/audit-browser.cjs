@@ -1736,8 +1736,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         const campaign = k.auditCampaign();
         out.campaign = {
           ok: campaign.ok, restored: campaign.restored, missionsOk: campaign.missionsOk,
-          missionCount: campaign.missions.length,
-          missions: campaign.missions.map(m => ({ n: m.mission, ok: m.ok, name: m.name, text: (m.objective && m.objective.text) || '', guide: !!m.guide })),
+          missionCount: campaign.missions.length, objectivesMatched: campaign.objectivesMatched, objectivesDistinct: campaign.objectivesDistinct,
+          stateRestored: campaign.stateRestored,
+          missions: campaign.missions.map(m => ({ n: m.mission, ok: m.ok, name: m.name, text: (m.objective && m.objective.text) || '', match: !!(m.objective && m.objective.match), guide: !!m.guide })),
           endings: campaign.endings
         };
         k.setPrefs({ artPolish: true, audioPolish: true, ambient: true, spatial: true });
@@ -1785,12 +1786,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       fRun.open.role === true && fRun.open.focusInside === true && /Final Polish 2\.9\.1/.test(fRun.open.panelText) &&
       fRun.closed && fRun.closed.panelOpen === false && fRun.closed.ariaHidden === 'true' &&
       fRun.campaign && fRun.campaign.ok === true && fRun.campaign.restored === true && fRun.campaign.missionsOk === true &&
-      fRun.campaign.missionCount === 6 && fRun.campaign.endings && fRun.campaign.endings.good === true && fRun.campaign.endings.secret === true &&
+      fRun.campaign.missionCount === 6 && fRun.campaign.objectivesMatched === true && fRun.campaign.objectivesDistinct === true && fRun.campaign.stateRestored === true &&
+      fRun.campaign.endings && fRun.campaign.endings.good === true && fRun.campaign.endings.secret === true && fRun.campaign.endings.journalUpdated === true && fRun.campaign.endings.restored === true &&
       fRun.profile && fRun.profile.samples > 0 && fRun.profile.frames > 0 && fRun.profile.domNodes > 0 && typeof fRun.profile.drawCalls === 'number' &&
       fRun.audio && fRun.audio.cueOk === true && fRun.audio.cues >= 1 && fRun.audio.status &&
       fRun.audio.status.convolver === true && typeof fRun.audio.status.master === 'number' && fRun.audio.status.master >= 0 &&
       fRun.after && fRun.after.artVisible === true && fRun.qa && fRun.qa.ok === true && fRun.qa.calls >= 1 &&
-      fRun.reset && fRun.reset.artPolish === true && fRun.reset.audioPolish === true);
+      fRun.qa.passed >= 1 && fRun.reset && fRun.reset.artPolish === true && fRun.reset.audioPolish === true);
     rec(21, 'Final Polish 2.9.1: offline art polish, layered ambient audio, six-mission/ending audit, observed runtime profile and QA dialog work', fOk ? 'PASS' : 'FAIL', JSON.stringify(fRun));
     await page.waitForTimeout(200);
   } catch (e) {

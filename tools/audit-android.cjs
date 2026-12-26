@@ -1590,6 +1590,7 @@ async function main() {
         out.prefKey = k.prefKey;
         out.flags = { cinematic: !!window.__KHC, directors: !!window.__KHL, definitive: !!window.__KHD };
         out.btn = !!(document.getElementById('khpBtn') && document.getElementById('khpPBtn'));
+        k.resetPrefs();
         const st0 = k.refresh();
         out.base = { attached: st0.attached, scale: st0.governor.scale, level: st0.governor.level, virtualRatio: st0.governor.virtualRatio, actualRatio: st0.governor.actualRatio, buffer: st0.governor.buffer, grainOn: st0.grain.on, grainGenerated: st0.grain.generated, errors: st0.errors };
         const perf = k.setPrefs({ perfMode: true });

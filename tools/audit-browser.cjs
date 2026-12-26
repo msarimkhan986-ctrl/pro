@@ -1579,6 +1579,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         try { if (typeof g.save === 'function') g.save(); } catch (_) {}
         const saved1 = k.saveSlot(1);
         const saved2 = k.saveSlot(2);
+        const saved3 = k.saveSlot(3);
         const slot1 = JSON.parse(localStorage.getItem('komal-crown-slot-1') || 'null');
         const slotStatus = k.status().slots;
         out.slots = {

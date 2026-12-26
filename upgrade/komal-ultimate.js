@@ -318,7 +318,7 @@
     document.body.appendChild(panel);
 
     addEntry(document.querySelector('#menu .list'), '#khpBtn', 'khuBtn', 'Ultimate');
-    addEntry(document.querySelector('#pause .list'), '#khpPBtn', 'khuPBtn', 'Ultimate');
+    addEntry(document.querySelector('#pause .list'), '#pMenu', 'khuPBtn', 'Ultimate');
 
     S.refs = {
       panel: panel, readout: $('khuReadout'), hud: hud, vig: vig,

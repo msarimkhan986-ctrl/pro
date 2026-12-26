@@ -557,15 +557,15 @@
       ['four items', 'ritual ingredients', 'five lamps', 'shama'],
       ['exit door', 'escape', 'countdown']
     ][n - 1] || [];
-    var low = t.toLowerCase(), lower = true;
-    for (var i = 0; i < words.length; i++) if (low.indexOf(words[i]) >= 0) lower = false;
-    if (!lower && guide && guide.hint) {
+    var low = t.toLowerCase(), found = false;
+    for (var i = 0; i < words.length; i++) if (low.indexOf(words[i]) >= 0) found = true;
+    if (!found && guide && guide.hint) {
       t = String(guide.hint).trim();
       low = t.toLowerCase();
-      lower = true;
-      for (var j = 0; j < words.length; j++) if (low.indexOf(words[j]) >= 0) lower = false;
+      found = false;
+      for (var j = 0; j < words.length; j++) if (low.indexOf(words[j]) >= 0) found = true;
     }
-    return { text: t, match: lower };
+    return { text: t, match: found };
   }
 
   function buildMissionSnapshot(n) {

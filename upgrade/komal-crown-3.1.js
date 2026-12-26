@@ -550,12 +550,12 @@
     }
     if (!t) t = 'located the mission objective';
     var words = [
-      ['missing door key', 'the main door key', 'haveli entrance'],
-      ['pharmacy', 'peephole door', 'kitchen'],
-      ['fuse', 'three fuses', 'generator'],
-      ['ward b', 'exorcism book', 'ritual book'],
-      ['four items', 'ritual ingredients', 'five lamps', 'shama'],
-      ['exit door', 'escape', 'countdown']
+      ['torch', 'lobby', 'trail', 'door key', 'haveli entrance'],
+      ['store', 'morgue', 'registry', 'pharmacy', 'kitchen'],
+      ['fuse', 'three fuses', 'generator', 'ot'],
+      ['security-camera', 'notes', 'office', 'airlock', 'ward b', 'exorcism'],
+      ['laboratory', 'ritual', 'final chamber', 'five lamps', 'shama', 'four items'],
+      ['finale', 'exit', 'escape', 'countdown', 'hold your breath', 'cover']
     ][n - 1] || [];
     var low = t.toLowerCase(), found = false;
     for (var i = 0; i < words.length; i++) if (low.indexOf(words[i]) >= 0) found = true;

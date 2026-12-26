@@ -1812,8 +1812,8 @@ async function main() {
       u18.saveGuard.ok === true && u18.saveGuard.writes > 0 && u18.saveGuard.stored === true && u18.saveGuard.checkpoint && u18.saveGuard.checkpoint.mission === 4 &&
       u18.performance && typeof u18.performance.fps === 'number' &&
       u18.open.visible === true && u18.open.classOpen === true && u18.open.role === true && u18.open.ariaHidden === 'false' && u18.open.focusInside === true &&
-      /Ultimate v2\\.8\\.0/.test(u18.open.readout) && /Enemy: patrol/.test(u18.open.readout) && /Mission 4/.test(u18.open.readout) && /Save guard: OK/.test(u18.open.readout) && /checkpoint stored/.test(u18.open.readout) &&
-      /Ultimate 2\\.8\\.0/.test(u18.open.panelText) && /Enemy-state Coach/.test(u18.open.panelText) && /Reduced effects/.test(u18.open.panelText) &&
+      /Ultimate v2\.8\.0/.test(u18.open.readout) && /Enemy: patrol/.test(u18.open.readout) && /Mission 4/.test(u18.open.readout) && /Save guard: OK/.test(u18.open.readout) && /checkpoint stored/.test(u18.open.readout) &&
+      /Ultimate 2\.8\.0/.test(u18.open.panelText) && /Enemy-state Coach/.test(u18.open.panelText) && /Reduced effects/.test(u18.open.panelText) &&
       u18.closed.open === false && u18.closed.ariaHidden === 'true' && u18.escapeClosed === false &&
       u18.prefs.disabled === true && u18.prefs.reducedClass === true && u18.prefs.storedReduced === true && u18.prefs.inBackup === true &&
       u18.restored.reducedFx === false && u18.restored.hudOn === true && u18.restored.reducedClass === false);

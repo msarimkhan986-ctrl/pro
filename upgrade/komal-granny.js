@@ -89,6 +89,7 @@ body.kg-batOn.kg-swing #kgBat{animation:kgBatSwing .28s cubic-bezier(.2,.7,.3,1)
     pickups: [], routes: {}, inventory: {},
     target: null, promptKey: '', notice: '', noticeUntil: 0,
     seq: null, won: false, prevGod: false, prevFreeze: null,
+    lockGuard: false,
     introShowing: false, introHideAt: 0, introChecked: false, introStretched: false,
     lastVoiceAt: -99999, lastSeeAt: -99999, voiceHideAt: 0, lastTickAt: 0,
     ghostLast: 0, playingClass: null, batClass: null, lastSeqEnd: 0,
@@ -577,6 +578,7 @@ body.kg-batOn.kg-swing #kgBat{animation:kgBatSwing .28s cubic-bezier(.2,.7,.3,1)
 
   function showIntro() {
     if (S.introShowing) return;
+    releaseLockForOverlay();
     S.introShowing = true;
     S.introStretched = false;
     S.introHideAt = performance.now() + 9000;
@@ -793,6 +795,23 @@ body.kg-batOn.kg-swing #kgBat{animation:kgBatSwing .28s cubic-bezier(.2,.7,.3,1)
     return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
   }
 
+  function releaseLockForOverlay() {
+    try {
+      if (document.pointerLockElement) {
+        var g = S.g || window.__G;
+        if (g) { try { g.drag = 1; } catch (e) {} }
+        S.lockGuard = true;
+        try { document.exitPointerLock(); } catch (e) {}
+        setTimeout(function () {
+          if (S.lockGuard) {
+            S.lockGuard = false;
+            try { if (S.g && !document.pointerLockElement) S.g.drag = 0; } catch (e) {}
+          }
+        }, 400);
+      }
+    } catch (e) {}
+  }
+
   function finishSequence() {
     if (!S.seq || S.seq.finished) return;
     S.seq.finished = true;
@@ -801,6 +820,7 @@ body.kg-batOn.kg-swing #kgBat{animation:kgBatSwing .28s cubic-bezier(.2,.7,.3,1)
     var elapsed = g && g.time ? g.time : 0;
     route.used = true;
     S.won = true;
+    releaseLockForOverlay();
     var fade = $('kgFade');
     var cap = $('kgFadeTxt');
     if (fade) { fade.classList.remove('on'); fade.style.opacity = '0'; }
@@ -1045,6 +1065,12 @@ body.kg-batOn.kg-swing #kgBat{animation:kgBatSwing .28s cubic-bezier(.2,.7,.3,1)
   ensureDom();
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('pointerdown', onPointerDown, true);
+  document.addEventListener('pointerlockchange', function () {
+    if (S.lockGuard && !document.pointerLockElement) {
+      S.lockGuard = false;
+      try { if (S.g) S.g.drag = 0; } catch (e) {}
+    }
+  });
   setInterval(tick, 140);
   tick();
 })();

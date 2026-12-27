@@ -103,17 +103,25 @@ function INSTRUMENT() {
     await page.waitForFunction(() => window.__G && window.__G.mode === 'play', null, { timeout: 30000 });
     await page.waitForFunction(() => window.__KG && window.__KG.state().ready, null, { timeout: 15000 });
     await page.evaluate(() => { window.__G.god = true; });
-    await sleep(450);
 
-    // 1. Intro
-    let st = await page.evaluate(() => window.__KG.state());
+    // 1. Intro (wait for the sleep/wake overlay, then sample it atomically)
+    await page.waitForFunction(() => window.__KG && window.__KG.state().introShowing === true, null, { timeout: 30000 });
+    const intro = await page.evaluate(() => {
+      const el = document.getElementById('kgSleep');
+      const v = document.getElementById('kgVoice');
+      const txt = el && el.querySelector('.kgSleepText') ? el.querySelector('.kgSleepText').innerText : '';
+      return {
+        st: window.__KG.state(),
+        visible: !!el && el.classList.contains('on') && parseFloat(getComputedStyle(el).opacity) >= 0.5,
+        voice: !!v && v.classList.contains('on') && /I see you/i.test(v.textContent), voiceText: v ? v.textContent : '',
+        text: txt
+      };
+    });
+    let st = intro.st;
     rec('world built with 8 pickups + 4 route models', st.pickups.length === 8 && st.pickups.every((p) => p.mesh) && st.routes.length === 4 && st.routes.every((r) => r.model),
       `pickups=${st.pickups.length} routes=${st.routes.map((r) => r.id + ':' + r.model).join(',')}`);
-    const introVisible = await page.locator('#kgSleep').evaluate((el) => el.classList.contains('on') && parseFloat(getComputedStyle(el).opacity) >= 0.5).catch(() => false);
-    const voiceVisible = await page.locator('#kgVoice').evaluate((el) => el.classList.contains('on') && /I see you/i.test(el.textContent)).catch(() => false);
-    const introText = await page.locator('#kgSleep .kgSleepText').innerText().catch(() => '');
-    rec('sleep/wake intro appears before play with Komal "I see you"', introVisible && voiceVisible && /I see you/i.test(introText),
-      `visible=${introVisible} voice=${voiceVisible} text=${JSON.stringify(introText.replace(/\s+/g, ' ').slice(0, 80))}`);
+    rec('sleep/wake intro appears before play with Komal "I see you"', intro.st.introShowing === true && intro.visible && intro.voice && /I see you/i.test(intro.text),
+      `visible=${intro.visible} voice=${intro.voice} voiceText=${JSON.stringify(intro.voiceText)} text=${JSON.stringify(intro.text.replace(/\s+/g, ' ').slice(0, 80))}`);
     if (shots) {
       fs.mkdirSync(shotDir, { recursive: true });
       await page.screenshot({ path: path.join(shotDir, 'granny-intro.png') });
@@ -125,7 +133,8 @@ function INSTRUMENT() {
     rec('intro dismisses on tap and restores play', st.introShowing === false, `introShowing=${st.introShowing}`);
 
     // 2. Clean screen + bat
-    await sleep(300);
+    await page.waitForFunction(() => { const s = window.__KG.state(); return !s.introShowing && document.body.classList.contains('kg-batOn'); }, null, { timeout: 20000 });
+    await sleep(250);
     const clean = await page.evaluate(() => {
       const s = window.__KG.state();
       const probe = ['sub', 'obj', 'big', 'stat', 'toast', 'tut', 'khaCoach', 'khcGuideWrap', 'khcReadout', 'khuHud', 'khlHud', 'khxHud'].map((id) => {
@@ -228,7 +237,7 @@ function INSTRUMENT() {
         await page.waitForTimeout(250);
         await page.screenshot({ path: path.join(shotDir, 'granny-win.png') });
       }
-      await page.locator('#kgStay').click();
+      await page.locator('#kgStay').click({ timeout: 15000 });
       await sleep(300);
       const afterStay = await page.evaluate(() => ({ s: window.__KG.state(), winOn: document.getElementById('kgWin').classList.contains('on') }));
       rec(route.id + ' Keep Exploring closes win screen and stays playable',

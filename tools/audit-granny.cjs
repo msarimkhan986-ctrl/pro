@@ -1,0 +1,257 @@
+#!/usr/bin/env node
+/*
+ * Focused offline regression for the KOMAL GRANNY ESCAPE layer (window.__KG).
+ *
+ * Verifies in real Chromium (file://, offline):
+ *  - sleeping/wake intro with Komal "I see you" subtitle
+ *  - clean screen (center/status lines ghosted via opacity, no mid-screen text)
+ *  - carried bat visible during play
+ *  - 4 escape routes (car, main door, helicopter, balloon) + 8 collectible parts
+ *  - E-key pickup, missing-part lock message, escape animation, win overlay,
+ *    Keep Exploring continue flow, and 4/4 escape persistence
+ *  - audio routing: weather/ambient/music muted, Komal voice-only path wired
+ *  - no page errors and no network requests
+ *
+ * Usage: node tools/audit-granny.cjs [path-to-Komal-5.6.html] [--shots]
+ */
+const path = require('path');
+const fs = require('fs');
+
+let chromium;
+for (const p of ['/opt/appjet/browser/node_modules/playwright', 'playwright']) {
+  try { chromium = require(p).chromium; break; } catch (e) { /* next */ }
+}
+if (!chromium) { console.error('playwright not found'); process.exit(2); }
+
+const file = process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : path.join(__dirname, '..', 'Komal-5.6.html');
+const fileUrl = 'file://' + path.resolve(file);
+const shots = process.argv.includes('--shots');
+const shotDir = path.join(__dirname, '..', 'tools', 'shots');
+
+const results = [];
+const rec = (name, ok, detail) => {
+  results.push({ name, ok: !!ok, detail: detail || '' });
+  console.log((ok ? 'PASS' : 'FAIL').padEnd(5) + ' ' + name + (detail ? ' — ' + detail : ''));
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function INSTRUMENT() {
+  const A = (window.__kgAudit = { starts: 0, oscStarts: 0, errors: [] });
+  const OrigAC = window.AudioContext || window.webkitAudioContext;
+  if (OrigAC) {
+    const Wrapped = function (...args) { return new OrigAC(...args); };
+    Wrapped.prototype = OrigAC.prototype;
+    try { window.AudioContext = Wrapped; window.webkitAudioContext = Wrapped; } catch (e) { A.errors.push(String(e)); }
+    const p = OrigAC.prototype;
+    const origCBS = p.createBufferSource;
+    p.createBufferSource = function () {
+      const node = origCBS.call(this);
+      const st = node.start.bind(node);
+      node.start = function (...a) { A.starts++; return st(...a); };
+      return node;
+    };
+    const origCO = p.createOscillator;
+    p.createOscillator = function () {
+      const o = origCO.call(this);
+      const st = o.start.bind(o);
+      o.start = function (...a) { A.oscStarts++; return st(...a); };
+      return o;
+    };
+  }
+}
+
+(async () => {
+  const args = ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu-sandbox', '--mute-audio',
+    '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+    '--autoplay-policy=no-user-gesture-required'];
+  let browser;
+  try { browser = await chromium.launch({ args, channel: 'chromium' }); }
+  catch (e) { browser = await chromium.launch({ args }); }
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, offline: true });
+  await context.addInitScript(INSTRUMENT);
+  const page = await context.newPage();
+  page.setDefaultTimeout(45000);
+
+  const requests = [], pageErrors = [], consoleErrors = [];
+  page.on('request', (r) => requests.push(r.url()));
+  page.on('pageerror', (e) => pageErrors.push(String((e && e.stack) || e).slice(0, 400)));
+  page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text().slice(0, 300)); });
+
+  await page.goto(fileUrl, { waitUntil: 'load', timeout: 120000 });
+  await page.waitForSelector('#login.on, #menu.on', { state: 'attached', timeout: 120000 });
+  await page.waitForTimeout(600);
+
+  try {
+    const loginOn = await page.evaluate(() => document.querySelector('#login').classList.contains('on'));
+    if (loginOn) {
+      if (await page.locator('#lgAdd').isVisible().catch(() => false)) await page.locator('#lgAdd').click();
+      await page.locator('#lgName').fill('GrannyTest');
+      await page.locator('#lgMake').click();
+      await page.waitForSelector('#menu.on', { state: 'attached', timeout: 30000 });
+    }
+    await page.locator('#bNew').click();
+    const box = await page.locator('canvas').first().boundingBox().catch(() => null);
+    for (let i = 0; i < 100; i++) {
+      const m = await page.evaluate(() => (window.__G || {}).mode);
+      if (m === 'play') break;
+      try {
+        if (m === 'intro' && box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await page.keyboard.press('Enter');
+      } catch (e) {}
+      await page.waitForTimeout(350);
+    }
+    await page.waitForFunction(() => window.__G && window.__G.mode === 'play', null, { timeout: 30000 });
+    await page.waitForFunction(() => window.__KG && window.__KG.state().ready, null, { timeout: 15000 });
+    await page.evaluate(() => { window.__G.god = true; });
+    await sleep(450);
+
+    // 1. Intro
+    let st = await page.evaluate(() => window.__KG.state());
+    rec('world built with 8 pickups + 4 route models', st.pickups.length === 8 && st.pickups.every((p) => p.mesh) && st.routes.length === 4 && st.routes.every((r) => r.model),
+      `pickups=${st.pickups.length} routes=${st.routes.map((r) => r.id + ':' + r.model).join(',')}`);
+    const introVisible = await page.locator('#kgSleep').evaluate((el) => el.classList.contains('on') && parseFloat(getComputedStyle(el).opacity) >= 0.5).catch(() => false);
+    const voiceVisible = await page.locator('#kgVoice').evaluate((el) => el.classList.contains('on') && /I see you/i.test(el.textContent)).catch(() => false);
+    const introText = await page.locator('#kgSleep .kgSleepText').innerText().catch(() => '');
+    rec('sleep/wake intro appears before play with Komal "I see you"', introVisible && voiceVisible && /I see you/i.test(introText),
+      `visible=${introVisible} voice=${voiceVisible} text=${JSON.stringify(introText.replace(/\s+/g, ' ').slice(0, 80))}`);
+    if (shots) {
+      fs.mkdirSync(shotDir, { recursive: true });
+      await page.screenshot({ path: path.join(shotDir, 'granny-intro.png') });
+    }
+    // dismiss intro with click and wait
+    await page.locator('#kgSleep').click({ force: true });
+    await sleep(450);
+    st = await page.evaluate(() => window.__KG.state());
+    rec('intro dismisses on tap and restores play', st.introShowing === false, `introShowing=${st.introShowing}`);
+
+    // 2. Clean screen + bat
+    await sleep(300);
+    const clean = await page.evaluate(() => {
+      const s = window.__KG.state();
+      const probe = ['sub', 'obj', 'big', 'stat', 'toast', 'tut', 'khcGuideWrap', 'khcReadout', 'khuHud', 'khlHud', 'khxHud'].map((id) => {
+        const el = document.getElementById(id);
+        if (!el) return null;
+        const cs = getComputedStyle(el);
+        return { id, cls: el.classList.contains('kgGhost'), opacity: parseFloat(cs.opacity), visibility: cs.visibility };
+      }).filter(Boolean);
+      const bat = document.getElementById('kgBat');
+      const batCs = bat ? getComputedStyle(bat) : null;
+      const pr = document.getElementById('kgPrompt');
+      return { s, probe, bat: bat ? { opacity: parseFloat(batCs.opacity), visibility: batCs.visibility, display: batCs.display, text: bat.textContent.trim().length } : null, prompt: pr ? { on: pr.classList.contains('on'), text: pr.textContent } : null };
+    });
+    const hiddenProbes = clean.probe.filter((p) => p.id !== 'tut');
+    const allHidden = hiddenProbes.every((p) => p.opacity < 0.05);
+    rec('clean screen hides center/status lines with opacity only', clean.s.ghosts >= 5 && allHidden && clean.prompt.on === false,
+      `ghosts=${clean.s.ghosts} probes=${hiddenProbes.map((p) => p.id + ':' + p.opacity).join(',')}`);
+    rec('carried bat is visible during play', !!clean.bat && clean.bat.opacity >= 0.9 && clean.bat.text > 10,
+      `opacity=${clean.bat ? clean.bat.opacity : 'none'}`);
+    if (shots) await page.screenshot({ path: path.join(shotDir, 'granny-clean.png') });
+
+    // 3. Audio routing
+    const audio = await page.evaluate(() => {
+      const g = window.__G;
+      const s = window.__KG.state();
+      const before = window.__kgAudit.starts;
+      try { if (g.sfx) g.sfx('rain', {}); } catch (e) {}
+      try { if (g.A && g.A.play) g.A.play('thunder', {}); } catch (e) {}
+      const afterBlocked = window.__kgAudit.starts;
+      try { if (g.sfx) g.sfx('step', { x: 0, z: 0 }); } catch (e) {}
+      const afterStep = window.__kgAudit.starts;
+      return { s, before, afterBlocked, afterStep, aStarts: window.__kgAudit.starts, aOsc: window.__kgAudit.oscStarts };
+    });
+    rec('weather/ambient/music are muted (rain/thunder filtered)',
+      audio.s.weatherMuted === true && audio.s.audio.amb === 0 && audio.s.audio.music === 0 && audio.s.audio.sfxWrapped && audio.s.audio.playWrapped && (audio.afterBlocked - audio.before) === 0,
+      `amb=${audio.s.audio.amb} music=${audio.s.audio.music} rainDelta=${audio.afterBlocked - audio.before} stepDelta=${audio.afterStep - audio.afterBlocked}`);
+    // Komal voice path: speech synth + ghost whisper starts oscillators
+    const voice = await page.evaluate(() => {
+      const before = window.__kgAudit.oscStarts;
+      window.__KG.sayKomal();
+      const el = document.getElementById('kgVoice');
+      return { delta: window.__kgAudit.oscStarts - before, text: el ? el.textContent : '', on: el ? el.classList.contains('on') : false, speech: typeof window.SpeechSynthesisUtterance === 'function', voices: window.speechSynthesis ? (window.speechSynthesis.getVoices() || []).length : 0 };
+    });
+    rec('Komal voice line triggers offline voice/whisper path', voice.on === true && /I see you/.test(voice.text) && (voice.delta > 0 || voice.voices > 0),
+      `delta=${voice.delta} speechAPI=${voice.speech} voices=${voice.voices}`);
+
+    // 4. Pickup lock message: stand near car before parts
+    const carRoute = st.routes.find((r) => r.id === 'car');
+    await page.evaluate((r) => { window.__G.p.pos.x = r.x; window.__G.p.pos.z = r.z; }, carRoute);
+    await sleep(450);
+    st = await page.evaluate(() => window.__KG.state());
+    await page.keyboard.press('e');
+    await sleep(250);
+    const lockState = await page.evaluate(() => ({ s: window.__KG.state(), win: document.getElementById('kgWin').classList.contains('on'), seq: window.__KG.state().sequence }));
+    rec('route with missing parts shows lock message and does not start escape',
+      st.target && st.target.type === 'route' && st.target.id === 'car' && lockState.seq === null && lockState.win === false && /Need:/i.test(lockState.s.prompt),
+      `target=${JSON.stringify(st.target)} prompt=${JSON.stringify(lockState.s.prompt)}`);
+
+    // 5. All 4 route flows
+    for (const route of st.routes) {
+      const parts = st.pickups.filter((p) => ((route.id === 'car' && (p.id === 'carKey' || p.id === 'fuel')) ||
+        (route.id === 'door' && (p.id === 'doorKey' || p.id === 'boltCutter')) ||
+        (route.id === 'heli' && (p.id === 'helKey' || p.id === 'rotorBlade')) ||
+        (route.id === 'balloon' && (p.id === 'balloonRope' || p.id === 'burner'))));
+      for (const part of parts) {
+        await page.evaluate((p) => { window.__G.p.pos.x = p.x; window.__G.p.pos.z = p.z; }, part);
+        await sleep(430);
+        const near = await page.evaluate(() => window.__KG.state());
+        if (!near.target || near.target.id !== part.id) {
+          rec('pickup ' + part.id, false, 'target=' + JSON.stringify(near.target) + ' pos=' + part.x + ',' + part.z);
+          continue;
+        }
+        await page.keyboard.press('e');
+        await sleep(260);
+        const got = await page.evaluate((id) => ({ inv: window.__KG.state().inventory.includes(id), prompt: window.__KG.state().prompt }), part.id);
+        rec('pickup ' + part.id + ' collected with E', got.inv, got.prompt);
+      }
+      await page.evaluate((r) => { window.__G.p.pos.x = r.x; window.__G.p.pos.z = r.z; }, route);
+      await sleep(430);
+      const atRoute = await page.evaluate(() => window.__KG.state());
+      if (!atRoute.target || atRoute.target.type !== 'route' || atRoute.target.id !== route.id) {
+        rec(route.id + ' route target reachable', false, 'target=' + JSON.stringify(atRoute.target));
+        continue;
+      }
+      await page.keyboard.press('e');
+      await sleep(220);
+      const started = await page.evaluate(() => window.__KG.state());
+      const okStart = started.sequence === route.id && started.won === false;
+      let won = false, last = null;
+      for (let i = 0; i < 30; i++) {
+        await sleep(150);
+        last = await page.evaluate(() => window.__KG.state());
+        if (last.won) { won = true; break; }
+      }
+      const winVisible = await page.locator('#kgWin').evaluate((el) => el.classList.contains('on') && /COMPLETE/.test(document.getElementById('kgWinTitle').textContent)).catch(() => false);
+      rec(route.id + ' escape animation runs and win screen appears', okStart && won && winVisible,
+        `start=${okStart} seq=${started.sequence} won=${won} title=${await page.locator('#kgWinTitle').textContent().catch(() => '')}`);
+      if (route.id === 'car' && shots) {
+        await page.waitForTimeout(250);
+        await page.screenshot({ path: path.join(shotDir, 'granny-win.png') });
+      }
+      await page.locator('#kgStay').click();
+      await sleep(300);
+      const afterStay = await page.evaluate(() => ({ s: window.__KG.state(), winOn: document.getElementById('kgWin').classList.contains('on') }));
+      rec(route.id + ' Keep Exploring closes win screen and stays playable',
+        afterStay.s.won === false && afterStay.winOn === false && afterStay.s.sequence === null,
+        `won=${afterStay.s.won} winOn=${afterStay.winOn}`);
+    }
+
+    // 6. Final state: all routes used, persisted 4/4
+    st = await page.evaluate(() => window.__KG.state());
+    const used = st.routes.filter((r) => r.used).map((r) => r.id);
+    const saved = await page.evaluate(() => { try { return JSON.parse(localStorage.getItem('komal-granny-escapes-v1')); } catch (e) { return null; } });
+    rec('all 4 escapes complete and persist 4/4 locally', used.length === 4 && st.inventory.length === 8 && saved && Array.isArray(saved.escapes) && saved.escapes.length === 4 && st.won === false,
+      `used=${used.join(',')} inv=${st.inventory.length} saved=${saved ? saved.escapes.join(',') : 'none'} target=${JSON.stringify(st.target)}`);
+
+    // 7. Health
+    const urlIssues = requests.filter((u) => !u.startsWith('file:') && !u.startsWith('data:') && !u.startsWith('blob:'));
+    rec('offline: no external requests and no page JS errors', urlIssues.length === 0 && pageErrors.length === 0 && consoleErrors.length === 0,
+      `net=${urlIssues.length} pageErrors=${pageErrors.length} consoleErrors=${consoleErrors.length}` + (pageErrors[0] ? ' :: ' + pageErrors[0] : '') + (consoleErrors[0] ? ' :: ' + consoleErrors[0] : ''));
+  } catch (e) {
+    rec('audit script completed', false, 'error: ' + String((e && e.stack) || e).slice(0, 500));
+  } finally {
+    await browser.close();
+  }
+  const failed = results.filter((r) => !r.ok);
+  console.log('\nKG_AUDIT_JSON ' + JSON.stringify({ passed: results.length - failed.length, failed: failed.length, total: results.length, results }));
+  process.exit(failed.length ? 1 : 0);
+})();

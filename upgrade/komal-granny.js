@@ -23,7 +23,7 @@
 
   var CSS = `
 #kgSleep{position:fixed;left:0;top:0;right:0;bottom:0;z-index:9400;pointer-events:none;opacity:0;transition:opacity .45s ease;overflow:hidden;background:#030203;font-family:"Segoe UI",Roboto,system-ui,sans-serif}
-#kgSleep.on{opacity:1}
+#kgSleep.on{opacity:1;transition:none}
 #kgSleep .kgDream{position:absolute;left:0;top:0;right:0;bottom:0;opacity:0;background:radial-gradient(ellipse at 50% 44%,rgba(120,24,20,.42) 0%,rgba(42,18,28,.78) 44%,rgba(4,3,6,.98) 100%)}
 #kgSleep.on .kgDream{animation:kgDream 1.1s ease .25s forwards}
 #kgSleep .kgFace{position:absolute;left:50%;top:19%;width:180px;height:260px;margin-left:-90px;border-radius:46% 46% 38% 38%;background:radial-gradient(ellipse at 50% 38%,#1c0c0f 0%,#12080b 52%,rgba(8,5,8,0) 74%);opacity:.92;filter:blur(1px)}
@@ -38,8 +38,8 @@
 @keyframes kgLidTop{to{transform:translateY(-50%)}}
 @keyframes kgLidBot{to{transform:translateY(50%)}}
 @keyframes kgDream{to{opacity:1}}
-#kgSleep .kgSleepText{position:absolute;left:14px;right:14px;bottom:9%;z-index:4;text-align:center;color:#e9dfd1;opacity:0;text-shadow:0 2px 18px #000;letter-spacing:.03em}
-#kgSleep.on .kgSleepText{animation:kgFadeIn .5s ease .72s forwards}
+#kgSleep .kgSleepText{position:absolute;left:14px;right:14px;bottom:9%;z-index:5;text-align:center;color:#e9dfd1;opacity:0;text-shadow:0 2px 18px #000;letter-spacing:.03em}
+#kgSleep.on .kgSleepText{opacity:1}
 #kgSleep .kgSleepText b{display:block;margin-top:4px;font-family:Georgia,"Times New Roman",serif;font-size:clamp(22px,4.3vw,40px);font-weight:700;color:#ffd7c8;letter-spacing:.06em}
 #kgSleep .kgSleepText span{display:block;margin-top:12px;font-size:clamp(11px,1.7vw,14px);color:#b9a99a;letter-spacing:.14em;text-transform:uppercase}
 @keyframes kgFadeIn{to{opacity:1}}
@@ -88,8 +88,8 @@ body.kg-batOn.kg-swing #kgBat{animation:kgBatSwing .28s cubic-bezier(.2,.7,.3,1)
     pickups: [], routes: {}, inventory: {},
     target: null, promptKey: '', notice: '', noticeUntil: 0,
     seq: null, won: false, prevGod: false, prevFreeze: null,
-    introShowing: false, introHideAt: 0, introChecked: false,
-    lastVoiceAt: -99999, lastSeeAt: -99999, voiceHideAt: 0,
+    introShowing: false, introHideAt: 0, introChecked: false, introStretched: false,
+    lastVoiceAt: -99999, lastSeeAt: -99999, voiceHideAt: 0, lastTickAt: 0,
     ghostLast: 0, playingClass: null, batClass: null, lastSeqEnd: 0,
     weatherMuted: false
   };
@@ -195,6 +195,7 @@ body.kg-batOn.kg-swing #kgBat{animation:kgBatSwing .28s cubic-bezier(.2,.7,.3,1)
       if (el.classList && el.classList.contains('kgGhost')) continue;
       var id = el.id || '';
       if (!id || id.indexOf('kg') === 0) continue;
+      if (id === 'khaCoach') { el.classList.add('kgGhost'); continue; }
       if (!/(hud|readout|coach|guide|tip|toast|banner|hint|objective|obj|big|stat|items|sub|notice|whisper|mission|ticker|line)/i.test(id)) continue;
       if (/(panel|btn|back|close|touch|stick|pause|menu|set|login|rows|prompt|use|joy)/i.test(id)) continue;
       var tag = (el.tagName || '').toUpperCase();
@@ -428,26 +429,23 @@ body.kg-batOn.kg-swing #kgBat{animation:kgBatSwing .28s cubic-bezier(.2,.7,.3,1)
     if (S.audioPatched || !g) return;
     S.audioPatched = true;
     var re = weatherRe();
-    try {
-      var A = g.A;
-      if (A) {
-        if (A.vol) { A.vol.amb = 0; A.vol.music = 0; }
-        if (typeof A.setVol === 'function') { try { A.setVol(); } catch (e) {} }
-        if (typeof A.rainLevel === 'function') {
-          try { A.rainLevel(0, false); } catch (e) {}
-          A.rainLevel = function () {};
-        }
-        if (typeof A.music === 'function') { try { A.music(0); } catch (e) {} }
-        if (typeof A.lullaby === 'function') { try { A.lullaby(0); } catch (e) {} }
+    var A = g.A;
+    if (A) {
+      try { if (A.vol) { A.vol.amb = 0; A.vol.music = 0; } } catch (e) { S.lastFail = 'audio-vol:' + e; }
+      try { if (typeof A.setVol === 'function') A.setVol(); } catch (e) {}
+      try { if (typeof A.rainLevel === 'function') A.rainLevel(0, false); } catch (e) {}
+      try { if (typeof A.music === 'function') A.music(0); } catch (e) {}
+      try { if (typeof A.lullaby === 'function') A.lullaby(0); } catch (e) {}
+      try {
         if (typeof A.play === 'function' && !A.play.__kg) {
           var op = A.play;
           var fn = function (name) { if (re.test(String(name || ''))) return; return op.apply(A, arguments); };
           fn.__kg = true;
-          A.play = fn;
+          try { A.play = fn; } catch (e) { try { Object.defineProperty(A, 'play', { value: fn, configurable: true }); } catch (e2) {} }
         }
-      }
+      } catch (e) {}
       S.weatherMuted = true;
-    } catch (e) { S.lastFail = 'audio:' + e; }
+    }
     try {
       if (g.sfx && !g.sfx.__kg) {
         var orig = g.sfx;
@@ -459,6 +457,7 @@ body.kg-batOn.kg-swing #kgBat{animation:kgBatSwing .28s cubic-bezier(.2,.7,.3,1)
         g.sfx = wrapped;
       }
     } catch (e) {}
+    try { if (A && A.vol) { if (A.vol.amb !== 0 || A.vol.music !== 0) { A.vol.amb = 0; A.vol.music = 0; } } } catch (e) {}
   }
 
   function audioCtx(g) {
@@ -556,7 +555,8 @@ body.kg-batOn.kg-swing #kgBat{animation:kgBatSwing .28s cubic-bezier(.2,.7,.3,1)
   function showIntro() {
     if (S.introShowing) return;
     S.introShowing = true;
-    S.introHideAt = performance.now() + 1700;
+    S.introStretched = false;
+    S.introHideAt = performance.now() + 1800;
     try { sessionStorage.setItem(SEEN_KEY, '1'); } catch (e) {}
     var el = $('kgSleep');
     if (el) el.classList.add('on');
@@ -892,8 +892,13 @@ body.kg-batOn.kg-swing #kgBat{animation:kgBatSwing .28s cubic-bezier(.2,.7,.3,1)
       if (!seen) showIntro();
     }
     if (S.introShowing) {
+      if (S.lastTickAt && now - S.lastTickAt > 900 && !S.introStretched) {
+        S.introStretched = true;
+        S.introHideAt = now + 1400;
+      }
       if (g.mode !== 'play' || now > S.introHideAt) hideIntro();
       updatePrompt();
+      S.lastTickAt = now;
       return;
     }
 
@@ -962,6 +967,7 @@ body.kg-batOn.kg-swing #kgBat{animation:kgBatSwing .28s cubic-bezier(.2,.7,.3,1)
     }
 
     if (S.seq) tickSequence(now);
+    S.lastTickAt = now;
   }
 
   function state() {

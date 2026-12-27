@@ -237,6 +237,15 @@ function INSTRUMENT() {
         await page.waitForTimeout(250);
         await page.screenshot({ path: path.join(shotDir, 'granny-win.png') });
       }
+      await page.evaluate(() => {
+        window.__kgEv = [];
+        ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'touchstart'].forEach((t) => window.addEventListener(t, (e) => window.__kgEv.push(t + ':' + ((e.target && (e.target.id || e.target.tagName)) || '?')), true));
+        const b = document.getElementById('kgStay');
+        if (b) {
+          b.addEventListener('pointerdown', () => window.__kgEv.push('stayPD'), true);
+          b.addEventListener('click', () => window.__kgEv.push('stayCL'), true);
+        }
+      });
       const pt = await page.evaluate(() => {
         const b = document.getElementById('kgStay');
         if (!b) return { error: 'missing kgStay' };
@@ -248,10 +257,26 @@ function INSTRUMENT() {
       if (pt.error || pt.hit !== 'kgStay') throw new Error('kgStay not hit-testable at center: ' + JSON.stringify(pt));
       await page.mouse.click(pt.x, pt.y);
       await sleep(300);
-      const afterStay = await page.evaluate(() => ({ s: window.__KG.state(), winOn: document.getElementById('kgWin').classList.contains('on') }));
+      const afterStay = await page.evaluate(() => {
+        const b = document.getElementById('kgStay');
+        const cs = b ? getComputedStyle(b) : null;
+        const win = document.getElementById('kgWin');
+        const r = b ? b.getBoundingClientRect() : null;
+        const el = r ? document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) : null;
+        return {
+          s: window.__KG.state(), winOn: win ? win.classList.contains('on') : null,
+          ev: window.__kgEv || [], pe: cs ? cs.pointerEvents : null, vis: cs ? cs.visibility : null,
+          disabled: b ? b.disabled : null, inertWin: win ? win.inert : null, winCls: win ? win.className : null,
+          rect: r ? [r.x, r.y, r.width, r.height] : null, hit: el ? (el.id || el.tagName) : null
+        };
+      });
+      let direct = null;
+      if (route.id === 'car' && afterStay.s.won) {
+        direct = await page.evaluate(() => { window.__KG.closeWin(); return { won: window.__KG.state().won, winOn: document.getElementById('kgWin').classList.contains('on') }; });
+      }
       rec(route.id + ' Keep Exploring closes win screen and stays playable',
         afterStay.s.won === false && afterStay.winOn === false && afterStay.s.sequence === null,
-        `won=${afterStay.s.won} winOn=${afterStay.winOn}`);
+        `won=${afterStay.s.won} winOn=${afterStay.winOn} dbg=${JSON.stringify({ ev: afterStay.ev, pe: afterStay.pe, vis: afterStay.vis, disabled: afterStay.disabled, inert: afterStay.inertWin, winCls: afterStay.winCls, rect: afterStay.rect, hit: afterStay.hit, direct })}`);
     }
 
     // 6. Final state: all routes used, persisted 4/4

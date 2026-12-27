@@ -62,9 +62,10 @@
 #kgFade.on{opacity:.52}
 #kgFadeTxt{position:fixed;left:50%;bottom:7%;transform:translateX(-50%);z-index:9301;pointer-events:none;opacity:0;transition:opacity .25s;color:#f1e4cf;font:600 12px/1.4 "Segoe UI",Roboto,sans-serif;letter-spacing:.18em;text-transform:uppercase;text-shadow:0 2px 12px #000;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
 #kgFade.on+#kgFadeTxt,#kgFadeTxt.on{opacity:1}
-#kgWin{position:fixed;left:0;top:0;right:0;bottom:0;z-index:9900;display:flex;align-items:center;justify-content:center;padding:20px;background:radial-gradient(ellipse at 50% 36%,rgba(92,18,14,.62),rgba(6,4,5,.97) 70%);opacity:0;pointer-events:none;transition:opacity .35s;font-family:"Segoe UI",Roboto,system-ui,sans-serif}
+#kgWin{position:fixed;left:0;top:0;right:0;bottom:0;z-index:9900;display:flex;align-items:center;justify-content:center;padding:12px;overflow:auto;box-sizing:border-box;background:radial-gradient(ellipse at 50% 36%,rgba(92,18,14,.62),rgba(6,4,5,.97) 70%);opacity:0;pointer-events:none;transition:none;font-family:"Segoe UI",Roboto,system-ui,sans-serif}
 #kgWin.on{opacity:1;pointer-events:auto}
-#kgLeaf{width:min(94vw,520px);padding:26px 24px 22px;border-radius:16px;background:linear-gradient(160deg,rgba(28,13,13,.97),rgba(10,7,8,.98));border:1px solid rgba(255,196,120,.28);box-shadow:0 24px 80px rgba(0,0,0,.7);text-align:center}
+#kgLeaf{width:min(94vw,520px);max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow:auto;box-sizing:border-box;padding:26px 24px 22px;border-radius:16px;background:linear-gradient(160deg,rgba(28,13,13,.97),rgba(10,7,8,.98));border:1px solid rgba(255,196,120,.28);box-shadow:0 24px 80px rgba(0,0,0,.7);text-align:center}
+@media (max-height:430px){#kgLeaf{padding:14px 16px 12px}#kgWin h1{margin:4px 0 6px;font-size:24px}#kgWin p{font-size:12px;line-height:1.35;margin-bottom:4px}#kgWinStats{margin:8px 0 10px}#kgWin button{min-height:38px;padding:9px 14px}}
 #kgWin .kgKick{font-size:11px;letter-spacing:.28em;text-transform:uppercase;color:#bf8d72}
 #kgWin h1{margin:8px 0 10px;font:700 clamp(24px,5vw,38px)/1.08 Georgia,"Times New Roman",serif;color:#ffe2c7;letter-spacing:.03em}
 #kgWin p{margin:0 0 6px;color:#cfc0b2;font-size:clamp(13px,2vw,15px);line-height:1.55}
@@ -73,7 +74,7 @@
 #kgWin button{cursor:pointer;border-radius:10px;padding:11px 18px;font:700 12px/1 "Segoe UI",Roboto,sans-serif;letter-spacing:.14em;text-transform:uppercase;border:1px solid rgba(255,220,180,.32);background:rgba(70,24,18,.72);color:#fff0dc;min-height:42px}
 #kgWin button#kgStay{background:rgba(20,18,20,.76);color:#d9cdbf}
 #kgWin button:active{transform:translateY(1px)}
-#kgBat{position:fixed;right:-16px;bottom:-118px;width:max(92px,min(17vw,150px));height:auto;z-index:115;pointer-events:none;opacity:0;transform-origin:62% 94%;transform:translate3d(0,0,0) rotate(15deg);transition:opacity .35s;filter:drop-shadow(0 8px 12px rgba(0,0,0,.7))}
+#kgBat{position:fixed;right:-16px;bottom:-118px;width:max(92px,min(17vw,150px));height:auto;z-index:115;pointer-events:none;opacity:0;transform-origin:62% 94%;transform:translate3d(0,0,0) rotate(15deg);transition:none;filter:drop-shadow(0 8px 12px rgba(0,0,0,.7))}
 body.kg-batOn #kgBat{opacity:.96;animation:kgBatBob 1.9s ease-in-out infinite}
 body.kg-batOn.kg-swing #kgBat{animation:kgBatSwing .28s cubic-bezier(.2,.7,.3,1)}
 @keyframes kgBatBob{0%,100%{transform:translate3d(0,0,0) rotate(15deg)}50%{transform:translate3d(-4px,5px,0) rotate(17deg)}}
@@ -556,7 +557,7 @@ body.kg-batOn.kg-swing #kgBat{animation:kgBatSwing .28s cubic-bezier(.2,.7,.3,1)
     if (S.introShowing) return;
     S.introShowing = true;
     S.introStretched = false;
-    S.introHideAt = performance.now() + 1800;
+    S.introHideAt = performance.now() + 9000;
     try { sessionStorage.setItem(SEEN_KEY, '1'); } catch (e) {}
     var el = $('kgSleep');
     if (el) el.classList.add('on');
@@ -894,7 +895,7 @@ body.kg-batOn.kg-swing #kgBat{animation:kgBatSwing .28s cubic-bezier(.2,.7,.3,1)
     if (S.introShowing) {
       if (S.lastTickAt && now - S.lastTickAt > 900 && !S.introStretched) {
         S.introStretched = true;
-        S.introHideAt = now + 1400;
+        S.introHideAt = now + 5000;
       }
       if (g.mode !== 'play' || now > S.introHideAt) hideIntro();
       updatePrompt();

@@ -1226,7 +1226,8 @@ async function main() {
       await sleep(350);
       pauseVisible = await cdp.evaluate("(() => { const e = document.querySelector('#pSave'); return !!(e && e.offsetParent !== null); })()");
     }
-    console.log('pause visible:', pauseVisible, 'pro before:', beforePro.pro);
+    const afterEscape = await state().catch(() => null);
+    console.log('pause visible:', pauseVisible, 'before:', JSON.stringify(beforePro), 'after:', JSON.stringify(afterEscape));
     let saveRaw = null;
     if (pauseVisible) {
       // The game intentionally refuses saving during the opening prologue (k.pro truthy).

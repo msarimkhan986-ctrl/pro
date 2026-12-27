@@ -944,10 +944,18 @@ body.kg-batOn.kg-swing #kgBat{transform:translate3d(-22px,-13px,0) rotate(-20deg
     updatePrompt();
   }
 
+  function hasOpenModal() {
+    try {
+      if (document.body && (document.body.classList.contains('khp-panel-open') || document.body.classList.contains('khu-panel-open'))) return true;
+      var d = document.querySelector('[role="dialog"][aria-hidden="false"]');
+      return !!(d && d.getClientRects().length);
+    } catch (_) { return false; }
+  }
+
   function schedulePauseFallback() {
     window.setTimeout(function () {
       var g = window.__G;
-      if (!g || g.mode !== 'play' || S.seq || S.won) return;
+      if (!g || g.mode !== 'play' || S.seq || S.won || hasOpenModal()) return;
       try {
         if (typeof window.__komalKey === 'function') {
           window.__komalKey({
@@ -984,7 +992,7 @@ body.kg-batOn.kg-swing #kgBat{transform:translate3d(-22px,-13px,0) rotate(-20deg
     // Android WebView occasionally misses the game's own Escape listener after
     // complex touch input; guarantee pause with a deferred direct call if the
     // game is still in play once the current event has been fully handled.
-    if (e.key === 'Escape' && !e.repeat && !S.seq && !S.won && window.__G && window.__G.mode === 'play') {
+    if (e.key === 'Escape' && !e.repeat && !S.seq && !S.won && window.__G && window.__G.mode === 'play' && !hasOpenModal()) {
       schedulePauseFallback();
     }
     if (S.seq || S.won || S.introShowing) return;

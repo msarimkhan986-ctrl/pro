@@ -311,6 +311,18 @@ function INSTRUMENT() {
     rec('all 4 escapes complete and persist 4/4 locally', used.length === 4 && st.inventory.length === 8 && saved && Array.isArray(saved.escapes) && saved.escapes.length === 4 && st.won === false,
       `used=${used.join(',')} inv=${st.inventory.length} saved=${saved ? saved.escapes.join(',') : 'none'} target=${JSON.stringify(st.target)}`);
 
+    // 6b. Escape closing an open custom dialog must not leak a deferred pause toggle
+    const escModal = await page.evaluate(async () => {
+      if (!window.__G || window.__G.mode !== 'play' || !window.__KHP) return { skipped: true, mode: window.__G ? window.__G.mode : null };
+      window.__KHP.open();
+      const opened = window.__KHP.status().panelOpen === true;
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true }));
+      const closedNow = window.__KHP.status().panelOpen === false;
+      await new Promise((r) => setTimeout(r, 180));
+      return { opened, closedNow, modeAfter: window.__G.mode, panelOpenAfter: window.__KHP.status().panelOpen };
+    });
+    rec('Escape closing custom dialog does not toggle pause', escModal.skipped !== true && escModal.opened === true && escModal.closedNow === true && escModal.modeAfter === 'play' && escModal.panelOpenAfter === false, JSON.stringify(escModal));
+
     // 7. Health
     const urlIssues = requests.filter((u) => !u.startsWith('file:') && !u.startsWith('data:') && !u.startsWith('blob:'));
     rec('offline: no external requests and no page JS errors', urlIssues.length === 0 && pageErrors.length === 0 && consoleErrors.length === 0,

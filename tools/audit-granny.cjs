@@ -185,7 +185,10 @@ function INSTRUMENT() {
     // 4. Pickup lock message: stand near car before parts
     const carRoute = st.routes.find((r) => r.id === 'car');
     await page.evaluate((r) => { window.__G.p.pos.x = r.x; window.__G.p.pos.z = r.z; }, carRoute);
-    await sleep(330);
+    await page.waitForFunction(() => {
+      const t = window.__KG.state().target;
+      return !!t && t.type === 'route' && t.id === 'car';
+    }, null, { timeout: 4000 }).catch(() => {});
     st = await page.evaluate(() => window.__KG.state());
     await page.keyboard.press('e');
     await sleep(250);

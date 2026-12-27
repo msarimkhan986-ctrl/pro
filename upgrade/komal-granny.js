@@ -26,7 +26,7 @@
 #kgSleep.on{opacity:1;transition:none}
 #kgSleep .kgDream{position:absolute;left:0;top:0;right:0;bottom:0;opacity:0;background:radial-gradient(ellipse at 50% 44%,rgba(120,24,20,.42) 0%,rgba(42,18,28,.78) 44%,rgba(4,3,6,.98) 100%)}
 #kgSleep.on .kgDream{animation:kgDream 1.1s ease .25s forwards}
-#kgSleep .kgFace{position:absolute;left:50%;top:19%;width:180px;height:260px;margin-left:-90px;border-radius:46% 46% 38% 38%;background:radial-gradient(ellipse at 50% 38%,#1c0c0f 0%,#12080b 52%,rgba(8,5,8,0) 74%);opacity:.92;filter:blur(1px)}
+#kgSleep .kgFace{position:absolute;left:50%;top:19%;width:180px;height:260px;margin-left:-90px;border-radius:46% 46% 38% 38%;background:radial-gradient(ellipse at 50% 38%,#1c0c0f 0%,#12080b 52%,rgba(8,5,8,0) 74%);opacity:.92}
 #kgSleep .kgFace:before,#kgSleep .kgFace:after{content:"";position:absolute;top:86px;width:20px;height:5px;border-radius:50%;background:#f4ecd8;box-shadow:0 0 16px #fff2cc,0 0 34px #ff2b1f;opacity:.82}
 #kgSleep .kgFace:before{left:48px}
 #kgSleep .kgFace:after{right:48px}
@@ -74,11 +74,9 @@
 #kgWin button#kgStay{background:rgba(20,18,20,.76);color:#d9cdbf}
 #kgWin button:active{transform:translateY(1px)}
 @media (max-height:430px){#kgWin{padding:8px}#kgLeaf{padding:12px 14px 10px;border-radius:12px}#kgWin .kgKick{font-size:9px;line-height:1.1}#kgWin h1{margin:2px 0 4px;font-size:21px;line-height:1}#kgWin p{margin:0 0 3px;font-size:11.5px;line-height:1.3}#kgWinStats{margin:6px 0 8px;font-size:11px;line-height:1.2}#kgWin button{min-height:34px;padding:8px 12px;font-size:11px}}
-#kgBat{position:fixed;right:-16px;bottom:-118px;width:max(92px,min(17vw,150px));height:auto;z-index:115;pointer-events:none;opacity:0;transform-origin:62% 94%;transform:translate3d(0,0,0) rotate(15deg);transition:none;filter:drop-shadow(0 8px 12px rgba(0,0,0,.7))}
-body.kg-batOn #kgBat{opacity:.96;animation:kgBatBob 1.9s ease-in-out infinite}
-body.kg-batOn.kg-swing #kgBat{animation:kgBatSwing .28s cubic-bezier(.2,.7,.3,1)}
-@keyframes kgBatBob{0%,100%{transform:translate3d(0,0,0) rotate(15deg)}50%{transform:translate3d(-4px,5px,0) rotate(17deg)}}
-@keyframes kgBatSwing{0%{transform:translate3d(0,0,0) rotate(15deg)}35%{transform:translate3d(-28px,-16px,0) rotate(-24deg)}100%{transform:translate3d(0,0,0) rotate(15deg)}}
+#kgBat{position:fixed;right:-16px;bottom:-118px;width:max(92px,min(17vw,150px));height:auto;z-index:115;pointer-events:none;opacity:0;transform-origin:62% 94%;transform:translate3d(0,0,0) rotate(15deg);transition:none}
+body.kg-batOn #kgBat{opacity:.96}
+body.kg-batOn.kg-swing #kgBat{transform:translate3d(-22px,-13px,0) rotate(-20deg)}
 #kgSleep,#kgPrompt,#kgUse,#kgVoice,#kgWin,#kgFade,#kgFadeTxt{box-sizing:border-box}
 .kgGhost{opacity:0!important;pointer-events:none!important}
 `;
@@ -320,127 +318,193 @@ body.kg-batOn.kg-swing #kgBat{animation:kgBatSwing .28s cubic-bezier(.2,.7,.3,1)
     try { return new P.Group(); } catch (e) { return null; }
   }
 
-  function buildCar(P) {
-    var grp = newGroup(P);
-    if (!grp) return null;
-    addBox(P, grp, 1.22, .72, 2.58, 0, .84, 0, 0x8b1d1d, { glow: true });
-    addBox(P, grp, 1.28, .16, 2.36, 0, .49, 0, 0x3a0c0c);
-    addBox(P, grp, .98, .6, 1.26, 0, 1.42, -.12, 0x17232e, { glow: true });
-    addBox(P, grp, .86, .44, 1.0, 0, 1.43, -.12, 0x0d1319);
-    addBox(P, grp, 1.06, .1, 2.42, 0, 1.76, -.12, 0x6e1414, { glow: true });
-    var wheels = [];
-    [[-.67, .31, -.8], [.67, .31, -.8], [-.67, .31, .8], [.67, .31, .8]].forEach(function (w) {
-      var wheel = addBox(P, grp, .27, .55, .55, w[0], w[1], w[2], 0x090909, { glow: true });
-      if (wheel) wheels.push(wheel);
-    });
-    addBox(P, grp, .28, .17, .08, -.39, .94, 1.315, 0xfff0a8, { glow: true });
-    addBox(P, grp, .28, .17, .08, .39, .94, 1.315, 0xfff0a8, { glow: true });
-    addBox(P, grp, .26, .14, .06, -.39, .86, -1.315, 0xff3b24, { glow: true });
-    addBox(P, grp, .26, .14, .06, .39, .86, -1.315, 0xff3b24, { glow: true });
-    grp.position.set(ROUTE_DEFS[0].pos[0], ROUTE_DEFS[0].pos[1], ROUTE_DEFS[0].pos[2]);
-    return { model: grp, wheels: wheels };
+  function mergedMat(P) {
+    if (P.mergedMat) return P.mergedMat;
+    var m;
+    try { m = P.baseMat.clone(); } catch (e) { m = null; }
+    if (!m || m === P.baseMat) throw new Error('material clone unavailable');
+    try {
+      if (m.color && m.color.setHex) m.color.setHex(0xffffff);
+      if (m.map) m.map = null;
+      var maps = ['bumpMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'alphaMap', 'aoMap', 'lightMap', 'envMap'];
+      for (var i = 0; i < maps.length; i++) { if (m[maps[i]]) m[maps[i]] = null; }
+      if (typeof m.vertexColors !== 'undefined') m.vertexColors = true;
+      if (typeof m.roughness === 'number') m.roughness = 0.72;
+      if (typeof m.metalness === 'number') m.metalness = 0.05;
+      if (m.emissive && m.emissive.setHex) m.emissive.setHex(0x000000);
+      if (typeof m.emissiveIntensity === 'number') m.emissiveIntensity = 0.05;
+      if (typeof m.transparent !== 'undefined') m.transparent = false;
+      if (typeof m.opacity !== 'undefined') m.opacity = 1;
+      m.needsUpdate = true;
+    } catch (e) {}
+    P.mergedMat = m;
+    return m;
   }
 
-  function buildDoor(P) {
-    var grp = newGroup(P);
-    if (!grp) return null;
-    addBox(P, grp, .18, 2.35, .18, -.99, 1.17, 0, 0xc29b4a, { glow: true });
-    addBox(P, grp, .18, 2.35, .18, .99, 1.17, 0, 0xc29b4a, { glow: true });
-    addBox(P, grp, 2.16, .17, .18, 0, 2.34, 0, 0xc29b4a, { glow: true });
-    var pivot = newGroup(P);
-    if (pivot) {
-      pivot.position.set(-.8, 0, .07);
-      grp.add(pivot);
+  // Build all boxes of one model/object group into a single BufferGeometry (one draw call).
+  function buildMerged(P, boxes) {
+    try {
+      var base = P.unitGeo;
+      if (!base || typeof base.clone !== 'function') throw new Error('unit geometry unavailable');
+      var proto = base.clone();
+      var pa = proto.getAttribute('position');
+      var na = proto.getAttribute('normal');
+      if (!pa || !na || typeof pa.count !== 'number') throw new Error('base attributes missing');
+      var vc = pa.count;
+      var ia = proto.getIndex ? proto.getIndex() : null;
+      var ic = ia ? ia.count : vc;
+      var totalV = vc * boxes.length;
+      var pos = new Float32Array(totalV * 3);
+      var nor = new Float32Array(totalV * 3);
+      var col = new Float32Array(totalV * 3);
+      var idx = new Array(ic * boxes.length);
+      var vo = 0, io = 0;
+      for (var bi = 0; bi < boxes.length; bi++) {
+        var b = boxes[bi];
+        var w = b[0], h = b[1], d = b[2], x = b[3], y = b[4], z = b[5], hex = b[6] || 0xffffff;
+        var cr = ((hex >> 16) & 255) / 255, cg = ((hex >> 8) & 255) / 255, cb = (hex & 255) / 255;
+        for (var v = 0; v < vc; v++) {
+          var o = (vo + v) * 3;
+          pos[o] = pa.getX(v) * w + x;
+          pos[o + 1] = pa.getY(v) * h + y;
+          pos[o + 2] = pa.getZ(v) * d + z;
+          nor[o] = na.getX(v);
+          nor[o + 1] = na.getY(v);
+          nor[o + 2] = na.getZ(v);
+          col[o] = cr; col[o + 1] = cg; col[o + 2] = cb;
+        }
+        for (var k = 0; k < ic; k++) idx[io + k] = (ia ? ia.getX(k) : k) + vo;
+        vo += vc; io += ic;
+      }
+      var Ctor = pa.constructor;
+      proto.setAttribute('position', new Ctor(pos, 3));
+      proto.setAttribute('normal', new Ctor(nor, 3));
+      proto.setAttribute('color', new Ctor(col, 3));
+      try {
+        if (proto.deleteAttribute) {
+          proto.deleteAttribute('uv');
+          if (proto.deleteAttribute) proto.deleteAttribute('uv1');
+          proto.deleteAttribute('tangent');
+        }
+      } catch (e) {}
+      proto.setIndex(idx);
+      if (proto.computeBoundingSphere) proto.computeBoundingSphere();
+      if (proto.computeBoundingBox) proto.computeBoundingBox();
+      var mesh = new P.Mesh(proto, mergedMat(P));
+      mesh.position.set(0, 0, 0);
+      mesh.rotation.set(0, 0, 0);
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      return mesh;
+    } catch (e) {
+      S.lastFail = 'merged:' + e;
+      return null;
     }
-    var leafParent = pivot || grp;
-    var lx = pivot ? .8 : 0;
-    addBox(P, leafParent, 1.56, 2.08, .09, lx, 1.08, 0, 0x4b2c16, { glow: true });
-    addBox(P, leafParent, .32, .44, .12, lx + .46, 1.06, .04, 0xc29b4a, { glow: true });
-    addBox(P, leafParent, .07, .24, .1, lx + .46, 1.08, .1, 0xffe2a6, { glow: true });
-    grp.position.set(ROUTE_DEFS[1].pos[0], ROUTE_DEFS[1].pos[1], ROUTE_DEFS[1].pos[2]);
-    return { model: grp, doorPivot: pivot };
   }
 
-  function buildHeli(P) {
-    var grp = newGroup(P);
-    if (!grp) return null;
-    addBox(P, grp, 1.42, .82, 2.05, 0, 1.25, 0, 0x24384a, { glow: true });
-    addBox(P, grp, .9, .6, .95, 0, 1.2, 1.38, 0x1b2b3a, { glow: true });
-    addBox(P, grp, .34, .34, 2.1, 0, 1.5, -2.0, 0x24384a, { glow: true });
-    addBox(P, grp, .12, .82, .5, 0, 1.9, -2.95, 0xc23c3c, { glow: true });
-    addBox(P, grp, .14, .25, .14, 0, 1.92, 0, 0x0c0f12);
-    addBox(P, grp, .12, .12, 2.3, -.63, .28, 0, 0x0b0b0b, { glow: true });
-    addBox(P, grp, .12, .12, 2.3, .63, .28, 0, 0x0b0b0b, { glow: true });
-    addBox(P, grp, .08, .56, .08, -.5, .56, -.6, 0x0b0b0b);
-    addBox(P, grp, .08, .56, .08, .5, .56, -.6, 0x0b0b0b);
-    addBox(P, grp, .08, .56, .08, -.5, .56, .6, 0x0b0b0b);
-    addBox(P, grp, .08, .56, .08, .5, .56, .6, 0x0b0b0b);
-    addBox(P, grp, .27, .16, .08, -.45, 1.0, 1.8, 0xfff0a8, { glow: true });
-    addBox(P, grp, .27, .16, .08, .45, 1.0, 1.8, 0xfff0a8, { glow: true });
-    var rotor = newGroup(P);
-    var blade1 = null, blade2 = null;
-    if (rotor) {
-      rotor.position.set(0, 2.12, 0);
-      grp.add(rotor);
+  function routeBoxes(id) {
+    if (id === 'car') return [
+      [1.22, .72, 2.58, 0, .84, 0, 0x8b1d1d],
+      [1.16, .42, 1.32, 0, 1.4, -.12, 0x17232e],
+      [1.3, .16, 2.36, 0, .49, 0, 0x3a0c0c],
+      [1.38, .56, .56, 0, .31, -.82, 0x090909],
+      [1.38, .56, .56, 0, .31, .82, 0x090909],
+      [.28, .17, .08, -.39, .94, 1.315, 0xfff0a8],
+      [.28, .17, .08, .39, .94, 1.315, 0xfff0a8],
+      [.26, .14, .06, -.39, .86, -1.315, 0xff3b24],
+      [.26, .14, .06, .39, .86, -1.315, 0xff3b24]
+    ];
+    if (id === 'door') return [
+      [.18, 2.35, .18, -.99, 1.17, 0, 0xc29b4a],
+      [.18, 2.35, .18, .99, 1.17, 0, 0xc29b4a],
+      [2.16, .17, .18, 0, 2.34, 0, 0xc29b4a],
+      [1.56, 2.08, .09, 0, 1.08, .02, 0x4b2c16],
+      [.32, .44, .12, .46, 1.06, .08, 0xc29b4a]
+    ];
+    if (id === 'heli') return [
+      [1.42, .82, 2.05, 0, 1.25, 0, 0x24384a],
+      [.9, .6, .95, 0, 1.2, 1.38, 0x1b2b3a],
+      [.34, .34, 2.1, 0, 1.5, -2.0, 0x24384a],
+      [.12, .82, .5, 0, 1.9, -2.95, 0xc23c3c],
+      [1.38, .14, 2.3, 0, .28, 0, 0x0b0b0b],
+      [.27, .16, .08, -.45, 1.0, 1.8, 0xfff0a8],
+      [.27, .16, .08, .45, 1.0, 1.8, 0xfff0a8]
+    ];
+    // balloon
+    return [
+      [1.28, .88, 1.28, 0, .55, 0, 0x72502d],
+      [1.4, .14, 1.4, 0, 1.04, 0, 0x3b2816],
+      [.3, .3, .3, 0, 1.3, 0, 0xff7b2f],
+      [3.9, 1.5, 3.9, 0, 3.9, 0, 0xd64532],
+      [2.7, 1.25, 2.7, 0, 5.4, 0, 0xf0dfbd]
+    ];
+  }
+
+  function buildRouteModel(P, id, def) {
+    var boxes = routeBoxes(id);
+    var mesh = buildMerged(P, boxes);
+    var rotor = null;
+    if (mesh) mesh.position.set(def.pos[0], def.pos[1], def.pos[2]);
+    if (id === 'heli') {
+      rotor = buildMerged(P, [
+        [4.5, .07, .2, 0, 0, 0, 0xbfc7cc],
+        [.2, .07, 4.5, 0, 0, 0, 0x9aa3a8]
+      ]);
+      if (rotor) rotor.position.set(def.pos[0], def.pos[1] + 2.12, def.pos[2]);
     }
-    var rp = rotor || grp;
-    var ry = rotor ? 0 : 2.12;
-    blade1 = addBox(P, rp, 4.5, .07, .2, 0, ry, 0, 0xbfc7cc, { glow: true });
-    blade2 = addBox(P, rp, .2, .07, 4.5, 0, ry, 0, 0x9aa3a8, { glow: true });
-    grp.position.set(ROUTE_DEFS[2].pos[0], ROUTE_DEFS[2].pos[1], ROUTE_DEFS[2].pos[2]);
-    return { model: grp, rotor: rotor || grp };
+    return { model: mesh, rotor: rotor, main: mesh };
   }
 
-  function buildBalloon(P) {
-    var grp = newGroup(P);
-    if (!grp) return null;
-    addBox(P, grp, 1.24, .86, 1.24, 0, .55, 0, 0x72502d, { glow: true });
-    addBox(P, grp, 1.38, .13, 1.38, 0, 1.04, 0, 0x3b2816, { glow: true });
-    addBox(P, grp, .26, .26, .26, 0, 1.32, 0, 0xff7b2f, { glow: true });
-    [[-.58, -.58], [.58, -.58], [-.58, .58], [.58, .58]].forEach(function (c) {
-      addBox(P, grp, .055, 2.15, .055, c[0], 2.2, c[1], 0x33261a);
-    });
-    addBox(P, grp, 3.1, .95, 3.1, 0, 3.35, 0, 0xb32626, { glow: true });
-    addBox(P, grp, 4.2, 1.25, 4.2, 0, 4.48, 0, 0xf0dfbd, { glow: true });
-    addBox(P, grp, 3.15, 1.05, 3.15, 0, 5.62, 0, 0x9e1f1f, { glow: true });
-    addBox(P, grp, 1.55, .72, 1.55, 0, 6.45, 0, 0xd44a3a, { glow: true });
-    addBox(P, grp, 1.6, .18, 2.4, 0, 2.35, 0, 0x2a1e12);
-    grp.position.set(ROUTE_DEFS[3].pos[0], ROUTE_DEFS[3].pos[1], ROUTE_DEFS[3].pos[2]);
-    return { model: grp };
+  function rebuildPickupMesh() {
+    var P = S.template;
+    if (!P) return false;
+    if (S.pickupMesh) {
+      try { if (S.pickupMesh.parent) S.pickupMesh.parent.remove(S.pickupMesh); } catch (e) {}
+      try { if (S.pickupMesh.geometry && S.pickupMesh.geometry.dispose) S.pickupMesh.geometry.dispose(); } catch (e) {}
+      S.pickupMesh = null;
+    }
+    var boxes = [];
+    for (var i = 0; i < S.pickups.length; i++) {
+      var p = S.pickups[i];
+      if (p.taken) continue;
+      var def = ITEM_DEFS[p.id];
+      boxes.push([.3, .3, .3, p.x, p.y, p.z, def.color]);
+      boxes.push([.16, .16, .16, p.x, p.y + .25, p.z, 0xfff4d6]);
+    }
+    if (!boxes.length) return false;
+    var mesh = buildMerged(P, boxes);
+    if (!mesh) return false;
+    S.pickupMesh = mesh;
+    if (S.g && S.g.scene) S.g.scene.add(mesh);
+    for (var j = 0; j < S.pickups.length; j++) {
+      if (!S.pickups[j].taken) S.pickups[j].mesh = mesh;
+    }
+    return true;
   }
 
   function buildWorld(g) {
     var P = findTemplate(g);
     if (!P) return false;
     S.template = P;
-    // pickups
+    // pickups (all rendered as ONE merged vertex-colour mesh)
     for (var id in ITEM_DEFS) {
       if (!Object.prototype.hasOwnProperty.call(ITEM_DEFS, id)) continue;
       var def = ITEM_DEFS[id];
-      var x = def.pos[0], y = def.pos[1], z = def.pos[2];
-      var holder = newGroup(P);
-      if (holder) {
-        g.scene.add(holder);
-        holder.position.set(x, y, z);
-        holder.rotation.set(.45, .65, .2);
-        addBox(P, holder, .32, .32, .32, 0, 0, 0, def.color, { glow: true });
-        addBox(P, holder, .15, .15, .15, 0, .26, 0, 0xfff4d6, { glow: true, rot: [.4, .3, .2] });
-        holder.userData = { kgPickup: id };
-      }
-      var p = { id: id, label: def.label, x: x, y: y, z: z, mesh: holder, taken: false, phase: (S.pickups.length + 1) * 1.7 };
-      S.pickups.push(p);
+      S.pickups.push({ id: id, label: def.label, x: def.pos[0], y: def.pos[1], z: def.pos[2], mesh: null, taken: false, phase: (S.pickups.length + 1) * 1.7 });
     }
-    // routes
-    var built = [buildCar(P), buildDoor(P), buildHeli(P), buildBalloon(P)];
+    rebuildPickupMesh();
+    // routes: one merged model per route (+ one rotor mesh for helicopter)
+    var built = [];
     for (var i = 0; i < ROUTE_DEFS.length; i++) {
       var rd = ROUTE_DEFS[i];
-      var b = built[i];
-      if (b && b.model) g.scene.add(b.model);
+      var b = buildRouteModel(P, rd.id, rd);
+      built.push(b);
+      if (b.model) g.scene.add(b.model);
+      if (b.rotor) g.scene.add(b.rotor);
       S.routes[rd.id] = {
         id: rd.id, title: rd.title, short: rd.short, action: rd.action, color: rd.color,
         x: rd.pos[0], y: rd.pos[1], z: rd.pos[2], items: rd.items.slice(), used: false,
-        model: b ? b.model : null, wheels: b ? b.wheels : null, rotor: b ? b.rotor : null,
-        doorPivot: b ? b.doorPivot : null
+        model: b.model, wheels: null, rotor: b.rotor, doorPivot: null
       };
     }
     S.worldBuilt = true;
@@ -687,7 +751,7 @@ body.kg-batOn.kg-swing #kgBat{animation:kgBatSwing .28s cubic-bezier(.2,.7,.3,1)
       if (p.taken) return false;
       p.taken = true;
       S.inventory[p.id] = true;
-      if (p.mesh && p.mesh.parent) p.mesh.visible = false;
+      rebuildPickupMesh();
       var routeId = null;
       for (var k in S.routes) {
         if (Object.prototype.hasOwnProperty.call(S.routes, k) && S.routes[k].items.indexOf(p.id) >= 0) routeId = k;
@@ -868,7 +932,12 @@ body.kg-batOn.kg-swing #kgBat{animation:kgBatSwing .28s cubic-bezier(.2,.7,.3,1)
   function onKeyDown(e) {
     if (!e) return;
     if (S.introShowing) {
-      if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ' || e.code === 'KeyE') {
+      if (e.key === 'Escape') {
+        // Hide intro visually but let the game's own Escape handler open pause.
+        hideIntro();
+        return;
+      }
+      if (e.key === 'Enter' || e.key === ' ' || e.code === 'KeyE') {
         hideIntro();
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -966,15 +1035,6 @@ body.kg-batOn.kg-swing #kgBat{animation:kgBatSwing .28s cubic-bezier(.2,.7,.3,1)
       updatePrompt();
     }
 
-    // Animate pickups (8 small meshes only).
-    if (g.mode === 'play' && !S.won) {
-      for (var i = 0; i < S.pickups.length; i++) {
-        var p = S.pickups[i];
-        if (p.taken || !p.mesh) continue;
-        p.mesh.position.y = p.y + Math.sin(now * 0.0022 + p.phase) * 0.09;
-        p.mesh.rotation.y += 0.016;
-      }
-    }
 
     // Komal voice cue when she sees / closes in on the player.
     if (g.mode === 'play' && !S.seq && !S.won) {
@@ -1062,6 +1122,6 @@ body.kg-batOn.kg-swing #kgBat{animation:kgBatSwing .28s cubic-bezier(.2,.7,.3,1)
   ensureDom();
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('pointerdown', onPointerDown, true);
-  setInterval(tick, 140);
+  setInterval(tick, 240);
   tick();
 })();

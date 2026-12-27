@@ -198,22 +198,21 @@
       '#khuHud{position:fixed;left:14px;right:14px;bottom:142px;z-index:45;pointer-events:none;',
       'display:none;max-width:620px;margin:0 auto;padding:8px 12px;border-radius:12px;',
       'background:rgba(8,9,14,.72);border:1px solid rgba(225,198,138,.22);',
-      'color:#f2ead9;font:500 12px/1.35 system-ui,sans-serif;backdrop-filter:blur(6px);',
+      'color:#f2ead9;font:500 12px/1.35 system-ui,sans-serif;backdrop-filter:blur(2px);',
       'box-shadow:0 8px 24px rgba(0,0,0,.35)}',
       '#khuHud.on{display:block}.khu-no-hud #khuHud{display:none}',
       '#khuHudTop{display:flex;gap:10px;align-items:center;justify-content:space-between;',
       'text-transform:uppercase;letter-spacing:.08em;font-size:10px;color:#e8bf7d}',
-      '#khuDangerTrack{height:4px;margin:6px 0;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}',
-      '#khuDangerBar{height:100%;width:0%;background:linear-gradient(90deg,#6abf8f,#e5b25c,#e35d5d);transition:width .25s ease}',
+      '#khuDangerTrack,#khuDangerBar{display:none!important}',
       '#khuCoach{margin-top:3px;color:#f4eee4}',
       '.khu-state{padding:2px 6px;border-radius:99px;background:rgba(255,255,255,.1);text-transform:none;letter-spacing:0}',
       '#khuVignette{position:fixed;inset:0;z-index:30;pointer-events:none;display:none;',
-      'background:radial-gradient(ellipse at center,transparent 42%,rgba(118,8,8,.34) 100%)}',
+      'background:radial-gradient(ellipse at center,transparent 60%,rgba(34,10,10,.16) 100%)}',
       '.khu-threat #khuVignette{display:block}',
       '.khu-panic #khuVignette{display:block;animation:khuPulse 1.35s ease-in-out infinite}',
-      '.khu-reduced #khuVignette{animation:none!important;opacity:.55}',
+      '.khu-reduced #khuVignette{animation:none!important;opacity:.3}',
       '.khu-reduced *{scroll-behavior:auto!important}',
-      '@keyframes khuPulse{0%,100%{opacity:.45}50%{opacity:1}}',
+      '@keyframes khuPulse{0%,100%{opacity:.22}50%{opacity:.5}}',
       '#khuPanel{position:fixed;inset:0;z-index:13000;display:none;place-items:center;',
       'background:rgba(3,4,7,.78);backdrop-filter:blur(8px);padding:16px}',
       '#khuPanel.on{display:grid}',
@@ -253,7 +252,7 @@
       '<div id="khuSub">Offline · additive · original saves untouched</div>',
       '<div id="khuReadout" aria-live="polite">Loading companion telemetry…</div>',
       row('khuOptCoach', 'Enemy-state Coach', 'Live safe instructions for patrol, suspicion, search and chase.'),
-      row('khuOptThreat', 'Threat HUD & vignette', 'Danger meter, tension vignette and heartbeat pulse.'),
+      row('khuOptThreat', 'Threat HUD & vignette', 'Enemy-state indicator, subtle tension vignette and pulse.'),
       row('khuOptNav', 'Navigation retrace', 'Mission hint, waypoint cue and distance travelled.'),
       row('khuOptSave', 'Save-integrity guard', 'Validates progress and stores offline checkpoint snapshots.'),
       row('khuOptScars', 'Session scars', 'Counts near-death moments, chases and search phases.'),
@@ -301,9 +300,7 @@
     hud.setAttribute('aria-label', 'Enemy state and safe coaching');
     hud.innerHTML = [
       '<div id="khuHudTop"><span id="khuHudMission">Mission 1 · Day 1</span>',
-      '<span class="khu-state" id="khuHudState">patrol</span>',
-      '<span id="khuHudDanger">Danger 10%</span></div>',
-      '<div id="khuDangerTrack"><div id="khuDangerBar"></div></div>',
+      '<span class="khu-state" id="khuHudState">patrol</span></div>',
       '<div id="khuCoach">Listening to the haveli…</div>'
     ].join('');
     document.body.appendChild(hud);
@@ -322,8 +319,8 @@
 
     S.refs = {
       panel: panel, readout: $('khuReadout'), hud: hud, vig: vig,
-      coach: $('khuCoach'), dangerBar: $('khuDangerBar'), hudState: $('khuHudState'),
-      hudMission: $('khuHudMission'), hudDanger: $('khuHudDanger'),
+      coach: $('khuCoach'), hudState: $('khuHudState'),
+      hudMission: $('khuHudMission'),
       optCoach: $('khuOptCoach'), optThreat: $('khuOptThreat'),
       optNav: $('khuOptNav'), optSave: $('khuOptSave'),
       optScars: $('khuOptScars'), optReduced: $('khuOptReduced'),
@@ -367,8 +364,6 @@
     r.hud.classList.toggle('on', !!show);
     if (r.hudState) r.hudState.textContent = state;
     if (r.hudMission) r.hudMission.textContent = 'Mission ' + S.mission + ' · Day ' + S.day;
-    if (r.hudDanger) r.hudDanger.textContent = 'Danger ' + danger + '%';
-    if (r.dangerBar) r.dangerBar.style.width = danger + '%';
     if (r.coach) r.coach.textContent = prefs.coach ? text : 'Coach hidden — trust your ears and keep moving quietly.';
   }
 

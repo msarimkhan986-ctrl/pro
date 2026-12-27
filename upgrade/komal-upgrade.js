@@ -39,12 +39,12 @@
   const CSS = `
   #khxVig,#khxGrain,#khxDanger,#khxHud,#khxPanel{font-family:inherit}
   #khxVig{position:fixed;inset:0;z-index:3;pointer-events:none;opacity:0;transition:opacity .8s ease;
-    background:radial-gradient(ellipse at 50% 48%,transparent 37%,rgba(4,2,1,.30) 72%,rgba(0,0,0,.68) 100%)}
+    background:radial-gradient(ellipse at 50% 48%,transparent 48%,rgba(4,2,1,.14) 76%,rgba(0,0,0,.42) 100%)}
   #khxDanger{position:fixed;inset:0;z-index:4;pointer-events:none;opacity:0;transition:opacity .3s ease;
-    background:radial-gradient(ellipse at 50% 50%,transparent 28%,rgba(105,8,4,.34) 68%,rgba(90,3,0,.72) 100%);mix-blend-mode:multiply}
+    background:radial-gradient(ellipse at 50% 50%,transparent 36%,rgba(70,10,8,.12) 74%,rgba(54,6,4,.28) 100%);mix-blend-mode:multiply}
   #khxGrain{position:fixed;inset:0;width:100vw;height:100vh;z-index:5;pointer-events:none;opacity:0;image-rendering:pixelated;transition:opacity .5s}
-  body.tc #khxVig{background:radial-gradient(ellipse at 50% 48%,transparent 42%,rgba(4,2,1,.25) 76%,rgba(0,0,0,.58) 100%)}
-  body.tc #khxGrain{opacity:.08!important}
+  body.tc #khxVig{background:radial-gradient(ellipse at 50% 48%,transparent 52%,rgba(4,2,1,.12) 80%,rgba(0,0,0,.36) 100%)}
+  body.tc #khxGrain{opacity:.035!important}
   body.khx-no-visuals #khxVig,body.khx-no-visuals #khxDanger,body.khx-no-visuals #khxGrain{display:none!important}
   #khxHud{position:fixed;inset:0;z-index:7;pointer-events:none;opacity:0;transition:opacity .35s}
   #khxHud.on{opacity:1}
@@ -390,15 +390,15 @@
     const danger = document.getElementById('khxDanger');
     const grain = document.getElementById('khxGrain');
     if (!vig || !danger || !grain) return;
-    vig.style.opacity = vis ? (S.fear * 0.75 + 0.15) : 0;
-    danger.style.opacity = vis ? (S.fear * S.fear * 0.62 * rateFor()) : 0;
-    grain.style.opacity = vis ? (prefs.intensity === 'intense' ? 0.10 : 0.075) : 0;
+    vig.style.opacity = vis ? (S.fear * 0.32 + 0.08) : 0;
+    danger.style.opacity = vis ? (S.fear * S.fear * 0.24 * rateFor()) : 0;
+    grain.style.opacity = vis ? (prefs.intensity === 'intense' ? 0.045 : 0.035) : 0;
     // fog + exposure atmosphere, tracking base when original game changes it
     const fog = g.scene && g.scene.fog;
     if (fog && typeof fog.density === 'number') {
       if (S.fogBase != null && S.fogApplied != null && Math.abs(fog.density - S.fogApplied) > 0.00002) S.fogBase = fog.density;
       if (S.fogBase != null) {
-        let mult = prefs.visuals ? 1 + S.fear * (0.22 * rateFor()) : 1;
+        let mult = prefs.visuals ? 1 + S.fear * (0.08 * rateFor()) : 1;
         if (g.room === 'tunnel') mult *= 1.04;
         fog.density = S.fogBase * mult;
         S.fogApplied = fog.density;
@@ -408,16 +408,16 @@
         fog.color.copy(S.fogColorBase);
         if (prefs.visuals && S.fear > 0.05) {
           const dangerCol = (fog.color.r + fog.color.g + fog.color.b) || 1;
-          const k = Math.min(0.34, S.fear * 0.28 * rateFor());
-          fog.color.r = fog.color.r * (1 - k) + 0.18 * k;
-          fog.color.g = fog.color.g * (1 - k) + 0.025 * k;
-          fog.color.b = fog.color.b * (1 - k) + 0.018 * k;
+          const k = Math.min(0.12, S.fear * 0.10 * rateFor());
+          fog.color.r = fog.color.r * (1 - k) + 0.08 * k;
+          fog.color.g = fog.color.g * (1 - k) + 0.045 * k;
+          fog.color.b = fog.color.b * (1 - k) + 0.032 * k;
         }
         S.fogColorLast = fog.color.getHex();
       }
     }
     if (g.renderer && typeof g.renderer.toneMappingExposure === 'number') {
-      g.renderer.toneMappingExposure = S.expBase * (prefs.visuals ? (1 - S.fear * 0.08) : 1);
+      g.renderer.toneMappingExposure = S.expBase * (prefs.visuals ? (1 - S.fear * 0.03) : 1);
     }
     // grain animation every 150ms, fewer particles on touch/reduced motion
     if (prefs.visuals && g.mode === 'play' && !reduceMotion && S.t - S.grainLast > 0.15) {

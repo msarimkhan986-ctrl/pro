@@ -20,10 +20,10 @@
 
   var PREF_KEY = 'komal-cinematic-prefs-v1';
   var QUALITY_ORDER = ['low', 'balanced', 'high', 'ultra'];
-  var QUALITY_SCALE = { low: 0.62, balanced: 0.82, high: 1.0, ultra: 1.2 };
+  var QUALITY_SCALE = { low: 0.85, balanced: 0.94, high: 1.0, ultra: 1.15 };
   var DUST_COUNT = { low: 26, balanced: 44, high: 64, ultra: 92 };
   var QUALITY_LABEL = { low: 'Low', balanced: 'Balanced', high: 'High', ultra: 'Ultra' };
-  var DEFAULTS = { quality: 'high', adaptive: true, dust: true, grade: true, pulse: true, letterbox: false, fieldGuide: true };
+  var DEFAULTS = { quality: 'high', adaptive: false, dust: true, grade: true, pulse: true, letterbox: false, fieldGuide: true };
   var S = {
     g: null, open: false, errors: 0, lastErr: '', lastTick: 0, ticks: 0,
     baseRatio: 0, lastApplied: null, adaptLevel: 0, adaptDowns: 0, adaptUps: 0,
@@ -56,11 +56,11 @@
     '#khcFx{position:fixed;inset:0;z-index:5;pointer-events:none;overflow:hidden;opacity:0;transition:opacity .35s}',
     '#khcFx.on{opacity:1}',
     '#khcDust{position:absolute;inset:0;width:100%;height:100%;opacity:.72}',
-    '#khcGrade{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 48%,rgba(0,0,0,0) 44%,rgba(3,3,4,.40) 100%),linear-gradient(180deg,rgba(39,25,15,.10),rgba(3,7,11,.16))}',
-    '#khcPulse{position:absolute;inset:0;opacity:0;transition:opacity .45s;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 48%,rgba(196,38,19,.34) 100%)}',
-    '#khcPulse.watch{opacity:.8;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 52%,rgba(196,136,48,.24) 100%)}',
-    '#khcPulse.hunt{opacity:1;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 42%,rgba(196,38,19,.46) 100%);animation:khcPulse 1.45s ease-in-out infinite}',
-    '@keyframes khcPulse{0%,100%{opacity:.58}50%{opacity:1}}',
+    '#khcGrade{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 48%,rgba(0,0,0,0) 52%,rgba(3,3,4,.24) 100%),linear-gradient(180deg,rgba(39,25,15,.06),rgba(3,7,11,.10))}',
+    '#khcPulse{position:absolute;inset:0;opacity:0;transition:opacity .45s;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 56%,rgba(120,26,16,.14) 100%)}',
+    '#khcPulse.watch{opacity:.65;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 58%,rgba(196,136,48,.10) 100%)}',
+    '#khcPulse.hunt{opacity:.85;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 54%,rgba(150,30,20,.22) 100%);animation:khcPulse 1.45s ease-in-out infinite}',
+    '@keyframes khcPulse{0%,100%{opacity:.4}50%{opacity:.85}}',
     '#khcBars{position:absolute;inset:0;pointer-events:none}',
     '#khcBars i{position:absolute;left:0;right:0;height:0;background:#020202;transition:height .35s ease}',
     '#khcBars .khcTop{top:0}#khcBars .khcBot{bottom:0}',
@@ -377,7 +377,7 @@
     var r = refreshRendererBase(g);
     if (!r || typeof r.setPixelRatio !== 'function') return;
     var eff = effectiveQuality();
-    var target = clamp((S.baseRatio || 1) * (QUALITY_SCALE[eff] || 1), 0.42, 2.2);
+    var target = clamp((S.baseRatio || 1) * (QUALITY_SCALE[eff] || 1), 0.68, 2.2);
     target = round(target, 3);
     try {
       if (Math.abs((Number(r.getPixelRatio()) || 0) - target) > 0.003) r.setPixelRatio(target);

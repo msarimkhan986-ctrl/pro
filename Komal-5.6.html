@@ -11499,6 +11499,7 @@ three/build/three.module.js:
 
 
 
+
 <!-- KOMAL-GRANNY-ESCAPE-START -->
 <script id="komal-granny-layer">
 /*
@@ -12149,6 +12150,14 @@ body.kg-batOn.kg-swing #kgBat{transform:translate3d(-22px,-13px,0) rotate(-20deg
     S.introStretched = false;
     S.introHideAt = performance.now() + 9000;
     try { sessionStorage.setItem(SEEN_KEY, '1'); } catch (e) {}
+    // While the sleep/wake intro is on screen the player is defenceless; keep
+    // Komal from ending the run before the player can even see the room.
+    var g = window.__G;
+    if (g && typeof g === 'object' && !S.godHeld) {
+      S.prevGod = !!g.god;
+      g.god = true;
+      S.godHeld = true;
+    }
     var el = $('kgSleep');
     if (el) el.classList.add('on');
     document.body.classList.remove('kg-batOn');
@@ -12159,6 +12168,11 @@ body.kg-batOn.kg-swing #kgBat{transform:translate3d(-22px,-13px,0) rotate(-20deg
   function hideIntro() {
     if (!S.introShowing) return;
     S.introShowing = false;
+    if (S.godHeld) {
+      var g = window.__G;
+      if (g && typeof g === 'object') g.god = S.prevGod;
+      S.godHeld = false;
+    }
     var el = $('kgSleep');
     if (el) el.classList.remove('on');
   }
@@ -12432,12 +12446,31 @@ body.kg-batOn.kg-swing #kgBat{transform:translate3d(-22px,-13px,0) rotate(-20deg
     updatePrompt();
   }
 
+  function schedulePauseFallback() {
+    window.setTimeout(function () {
+      var g = window.__G;
+      if (!g || g.mode !== 'play' || S.seq || S.won) return;
+      try {
+        if (typeof window.__komalKey === 'function') {
+          window.__komalKey({
+            code: 'Escape', key: 'Escape', keyCode: 27, which: 27,
+            target: window, repeat: false, ctrlKey: false, metaKey: false, altKey: false,
+            preventDefault: function () {},
+            stopPropagation: function () {},
+            stopImmediatePropagation: function () {}
+          });
+        }
+      } catch (err) {}
+    }, 80);
+  }
+
   function onKeyDown(e) {
     if (!e) return;
     if (S.introShowing) {
       if (e.key === 'Escape') {
-        // Hide intro visually but let the game's own Escape handler open pause.
+        // Hide intro visually; the game's own Escape handler opens pause.
         hideIntro();
+        schedulePauseFallback();
         return;
       }
       if (e.key === 'Enter' || e.key === ' ' || e.code === 'KeyE') {
@@ -12449,6 +12482,12 @@ body.kg-batOn.kg-swing #kgBat{transform:translate3d(-22px,-13px,0) rotate(-20deg
     }
     if (S.won && (e.key === 'Escape' || e.code === 'Enter')) {
       if (e.key === 'Escape') { closeWin(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+    }
+    // Android WebView occasionally misses the game's own Escape listener after
+    // complex touch input; guarantee pause with a deferred direct call if the
+    // game is still in play once the current event has been fully handled.
+    if (e.key === 'Escape' && !e.repeat && !S.seq && !S.won && window.__G && window.__G.mode === 'play') {
+      schedulePauseFallback();
     }
     if (S.seq || S.won || S.introShowing) return;
     if (!S.g || S.g.mode !== 'play' || !S.target) return;

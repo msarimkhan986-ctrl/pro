@@ -16,13 +16,13 @@ and enemy-coach upgrades. The Android app declares **zero permissions** and
 
 ## Download the verified Android APK
 
-[**Komal-Horror-5.6-debug.apk**](https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/Komal-Horror-5.6-debug.apk) — 3,857,162 bytes
+[**Komal-Horror-5.6-debug.apk**](https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/Komal-Horror-5.6-debug.apk) — 3,858,190 bytes
 
 - Android app version: **5.6.4** (`versionCode 5`) — fresh rebuild on 2026-12-27 with the Granny-style Escape Layer
-- APK SHA-256: `ec6310170d6063b856772976efa8a4a3e92af31f8d30e92f8b3ccc1a70ae4f1e`
-- Embedded `assets/Komal-5.6.html` SHA-256: `4c5c74d3ecd2097d7ae0f91176d6a78dcb4013bf865c24a3901cec7d0441d5da`
-- CI run: [52133617611](https://github.com/msarimkhan986-ctrl/pro/actions/runs/52133617611) (commit `f73c83b`) — `build-apk` **PASS**; `emulator-audit` in progress at last check (its report asset will be replaced when the job finishes).
-- Granny-layer browser audit: **PASS** — `node tools/audit-granny.cjs` revision 27 (offline: no external requests, no page errors; intro, clean-screen layer, Komal-only audio, carrying/chase and all escape routes checked).
+- APK SHA-256: `a310a9ab7a20c796772788a4ee140c6ca9a8682bffd5bfb3b44e42d1aba3e4e2`
+- Embedded `assets/Komal-5.6.html` SHA-256: `c0240560bc275a660349eb1b023f1b8563a06a022d77b97d1f261f253b41d1c9`
+- CI run: [52136284265](https://github.com/msarimkhan986-ctrl/pro/actions/runs/52136284265) (commit `7835bb4`) — `build-apk` **PASS**; `emulator-audit` in progress at last check (its report asset will be replaced when the job finishes).
+- Granny-layer browser audit: **PASS** — `node tools/audit-granny.cjs` (offline: no external requests, no page errors; intro, clean-screen layer, Komal-only audio, carrying/chase and all escape routes checked).
 - Earlier full browser audit: **AUDIT RESULT: ALL PASSED — 0 failing checks** (revision 36, `node tools/audit-browser.cjs` on Definitive Edition 2.9.1 HTML).
 - Release page: [komal-horror-5.6-apk](https://github.com/msarimkhan986-ctrl/pro/releases/tag/komal-horror-5.6-apk)
 

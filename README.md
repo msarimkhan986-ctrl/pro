@@ -3,7 +3,9 @@
 KOMAL HORROR 5.6 is an offline single-file HTML/WebView 3D horror game wrapped in
 an Android WebView app (`com.komalhorror.game`). The game contains three.js,
 procedural graphics/audio, embedded fonts and the eSpeak NG voice engine inline,
-plus the additive offline layers culminating in **Definitive Edition 2.9.1 "Final Polish"**
+plus the new **Granny-style Escape Layer** (sleep-first intro, clean HUD screen,
+Komal-only voice/audio, carried-item chase, and car/door/helicopter/balloon
+escapes) on top of the additive offline layers culminating in **Definitive Edition 2.9.1 "Final Polish"**
 (procedural art polish, layered ambient audio with stereo cues, six-mission/ending audit,
 runtime profiling and QA dialog) on top of **2.9.0 "Crown"**
 (three-slot checksum-validated Save Library, difficulty presets, procedural
@@ -14,15 +16,15 @@ and enemy-coach upgrades. The Android app declares **zero permissions** and
 
 ## Download the verified Android APK
 
-[**Komal-Horror-5.6-debug.apk**](https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/Komal-Horror-5.6-debug.apk) — 3,810,138 bytes
+[**Komal-Horror-5.6-debug.apk**](https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/Komal-Horror-5.6-debug.apk) — 3,857,162 bytes
 
-- Android app version: **5.6.3** (`versionCode 4`) — fresh rebuild on 2026-12-27
-- APK SHA-256: `36e32478aa31d8d1a36956529a8af86062d686e98ebd70789248a9a939af11c0`
-- Embedded `assets/Komal-5.6.html` SHA-256: `b12b230fccef106568a6036d286e1302adf5eada82194deee81f0e53ce1edfaf`
-- Verified CI run: [52117455427](https://github.com/msarimkhan986-ctrl/pro/actions/runs/52117455427) (commit `03f32ae`) — `build-apk` PASS and `emulator-audit` PASS (**30 PASS / 0 FAIL**, including T20 Final Polish 2.9.1).
-- Browser audit: **AUDIT RESULT: ALL PASSED — 0 failing checks** (revision 36, `node tools/audit-browser.cjs` on final HTML `b12b230fccef106568a6036d286e1302adf5eada82194deee81f0e53ce1edfaf`), including T20 Crown and tightened T21 Final Polish 2.9.1 (all six objectives matched/distinct, exact state restore, endings + journal, observed profile/QA frames).
+- Android app version: **5.6.4** (`versionCode 5`) — fresh rebuild on 2026-12-27 with the Granny-style Escape Layer
+- APK SHA-256: `ec6310170d6063b856772976efa8a4a3e92af31f8d30e92f8b3ccc1a70ae4f1e`
+- Embedded `assets/Komal-5.6.html` SHA-256: `4c5c74d3ecd2097d7ae0f91176d6a78dcb4013bf865c24a3901cec7d0441d5da`
+- CI run: [52133617611](https://github.com/msarimkhan986-ctrl/pro/actions/runs/52133617611) (commit `f73c83b`) — `build-apk` **PASS**; `emulator-audit` in progress at last check (its report asset will be replaced when the job finishes).
+- Granny-layer browser audit: **PASS** — `node tools/audit-granny.cjs` revision 27 (offline: no external requests, no page errors; intro, clean-screen layer, Komal-only audio, carrying/chase and all escape routes checked).
+- Earlier full browser audit: **AUDIT RESULT: ALL PASSED — 0 failing checks** (revision 36, `node tools/audit-browser.cjs` on Definitive Edition 2.9.1 HTML).
 - Release page: [komal-horror-5.6-apk](https://github.com/msarimkhan986-ctrl/pro/releases/tag/komal-horror-5.6-apk)
-- Emulator audit: [ANDROID_EMULATOR_AUDIT.txt](https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/ANDROID_EMULATOR_AUDIT.txt) — 48,043 bytes, SHA-256 `332100aae8a626fd2be476403b05691e6d5750546455a6017cddddca1a0b0a31` (**30 PASS / 0 FAIL**, includes T20 2.9.1)
 
 Install by downloading the APK on an Android 7.0+ phone, allowing the browser or
 file manager to install unknown apps, tapping the file and installing. Or use:

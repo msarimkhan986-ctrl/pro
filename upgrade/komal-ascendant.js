@@ -25,9 +25,9 @@
   if (window.__KHP && window.__KHP.version) return;
 
   var PREF_KEY = 'komal-ascendant-prefs-v1';
-  var DEFAULTS = { governor: true, perfMode: false, grain: true };
-  var LEVEL_SCALE = [1, 0.84, 0.68];
-  var PERF_MODE_SCALE = 0.68;
+  var DEFAULTS = { governor: false, perfMode: false, grain: true };
+  var LEVEL_SCALE = [1, 0.92, 0.84];
+  var PERF_MODE_SCALE = 0.78;
   var SAMPLE_MAX = 180;
   var S = {
     g: null, ticks: 0, errors: 0, lastErr: '',
@@ -66,7 +66,7 @@
   var CSS = [
     '#khpGrain{position:fixed;inset:-48px;z-index:6;pointer-events:none;opacity:0;transition:opacity .35s;background-repeat:repeat;',
     '  mix-blend-mode:overlay;will-change:transform}',
-    '#khpGrain.on{opacity:.15;animation:khpGrainShift 1.15s steps(6) infinite}',
+    '#khpGrain.on{opacity:.035;animation:khpGrainShift 1.15s steps(6) infinite}',
     '@keyframes khpGrainShift{0%{transform:translate3d(0,0,0)}18%{transform:translate3d(-17px,11px,0)}34%{transform:translate3d(13px,-19px,0)}',
     '  52%{transform:translate3d(-11px,-9px,0)}70%{transform:translate3d(19px,14px,0)}86%{transform:translate3d(-7px,17px,0)}100%{transform:translate3d(0,0,0)}}',
     'body.khp-grain-off #khpGrain,body.khp-panel-open #khpGrain{opacity:0!important;animation:none!important}',
@@ -116,7 +116,7 @@
       '<h2 id="khpTitle">Ascendant — Performance Lab</h2>',
       '<p class="ksub">Offline adaptive resolution governor, emergency performance mode and cinematic film grain. Every option is reversible; your Game ID, saves and original settings stay untouched.</p>',
       '<div class="krow"><span><b>Automatic Performance Governor</b><small>Lowers renderer resolution when sustained low frame rate is detected and restores it after recovery</small></span><input id="khpOptGovernor" type="checkbox" aria-label="Automatic Performance Governor"></div>',
-      '<div class="krow"><span><b>Emergency Performance Mode</b><small>Forces a 0.68x resolution floor and pauses cosmetic grain for weak devices</small></span><input id="khpOptPerf" type="checkbox" aria-label="Emergency Performance Mode"></div>',
+      '<div class="krow"><span><b>Emergency Performance Mode</b><small>Forces a 0.78x resolution floor and pauses cosmetic grain for weak devices</small></span><input id="khpOptPerf" type="checkbox" aria-label="Emergency Performance Mode"></div>',
       '<div class="krow"><span><b>Cinematic Film Grain</b><small>Offline procedural grain texture blended with the existing colour grade</small></span><input id="khpOptGrain" type="checkbox" aria-label="Cinematic Film Grain"></div>',
       '<div id="khpReadout">Loading live performance telemetry…</div>',
       '<div class="kactions"><button id="khpReset" class="kbtn" type="button">Reset defaults</button><button id="khpClose" class="kbtn kclose" type="button">Close</button></div>',

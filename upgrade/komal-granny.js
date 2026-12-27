@@ -719,7 +719,6 @@ body.kg-batOn.kg-swing #kgBat{animation:kgBatSwing .28s cubic-bezier(.2,.7,.3,1)
 
   function tickSequence(now) {
     if (!S.seq) return;
-    var g = S.g;
     var route = S.seq.route;
     var k = clamp((now - S.seq.t0) / S.seq.dur, 0, 1);
     var ease = k * k;

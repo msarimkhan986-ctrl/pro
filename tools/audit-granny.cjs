@@ -237,7 +237,19 @@ function INSTRUMENT() {
         await page.waitForTimeout(250);
         await page.screenshot({ path: path.join(shotDir, 'granny-win.png') });
       }
-      await page.locator('#kgStay').click({ timeout: 15000 });
+      try {
+        await page.locator('#kgStay').click({ timeout: 15000 });
+      } catch (clickErr) {
+        const geo = await page.evaluate(() => {
+          const box = (id) => { const el = document.getElementById(id); if (!el) return null; const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), pe: cs.pointerEvents, pos: cs.position, z: cs.zIndex, display: cs.display }; };
+          const b = document.getElementById('kgStay');
+          let hit = null;
+          if (b) { const r = b.getBoundingClientRect(); const h = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); hit = h ? (h.id || h.tagName) : null; }
+          const leaf = document.getElementById('kgLeaf');
+          return { win: box('kgWin'), leaf: box('kgLeaf'), btns: box('kgWinBtns'), stay: box('kgStay'), hit, vp: innerWidth + 'x' + innerHeight, scrollH: leaf ? leaf.scrollHeight : null, clientH: leaf ? leaf.clientHeight : null, scrollT: leaf ? leaf.scrollTop : null };
+        });
+        throw new Error('kgStay click failed geo=' + JSON.stringify(geo) + ' err=' + clickErr.message);
+      }
       await sleep(300);
       const afterStay = await page.evaluate(() => ({ s: window.__KG.state(), winOn: document.getElementById('kgWin').classList.contains('on') }));
       rec(route.id + ' Keep Exploring closes win screen and stays playable',

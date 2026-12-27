@@ -205,7 +205,10 @@ function INSTRUMENT() {
         (route.id === 'balloon' && (p.id === 'balloonRope' || p.id === 'burner'))));
       for (const part of parts) {
         await page.evaluate((p) => { window.__G.p.pos.x = p.x; window.__G.p.pos.z = p.z; }, part);
-        await sleep(320);
+        await page.waitForFunction((id) => {
+          const t = window.__KG.state().target;
+          return !!t && t.type === 'pickup' && t.id === id;
+        }, part.id, { timeout: 4000 }).catch(() => {});
         const near = await page.evaluate(() => window.__KG.state());
         if (!near.target || near.target.id !== part.id) {
           rec('pickup ' + part.id, false, 'target=' + JSON.stringify(near.target) + ' pos=' + part.x + ',' + part.z);
@@ -217,7 +220,10 @@ function INSTRUMENT() {
         rec('pickup ' + part.id + ' collected with E', got.inv, got.prompt);
       }
       await page.evaluate((r) => { window.__G.p.pos.x = r.x; window.__G.p.pos.z = r.z; }, route);
-      await sleep(650);
+      await page.waitForFunction((id) => {
+        const t = window.__KG.state().target;
+        return !!t && t.type === 'route' && t.id === id;
+      }, route.id, { timeout: 4000 }).catch(() => {});
       const atRoute = await page.evaluate(() => window.__KG.state());
       if (!atRoute.target || atRoute.target.type !== 'route' || atRoute.target.id !== route.id) {
         rec(route.id + ' route target reachable', false, 'target=' + JSON.stringify(atRoute.target));

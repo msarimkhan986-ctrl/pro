@@ -184,9 +184,31 @@ body.kg-batOn.kg-swing #kgBat{animation:kgBatSwing .28s cubic-bezier(.2,.7,.3,1)
       useBtn.addEventListener('click', function (e) { if (e && e.preventDefault) e.preventDefault(); }, { passive: false });
     }
     var again = $('kgAgain');
-    if (again) again.addEventListener('click', function () { try { window.location.reload(); } catch (e) {} });
+    if (again) {
+      var againHandler = function (e) {
+        if (e) {
+          if (e.type === 'pointerdown' && typeof e.button === 'number' && e.button !== 0) return;
+          if (e.preventDefault) e.preventDefault();
+          if (e.stopPropagation) e.stopPropagation();
+        }
+        try { window.location.reload(); } catch (err) {}
+      };
+      again.addEventListener('pointerdown', againHandler, { passive: false });
+      again.addEventListener('click', againHandler);
+    }
     var stay = $('kgStay');
-    if (stay) stay.addEventListener('click', closeWin);
+    if (stay) {
+      var stayHandler = function (e) {
+        if (e) {
+          if (e.type === 'pointerdown' && typeof e.button === 'number' && e.button !== 0) return;
+          if (e.preventDefault) e.preventDefault();
+          if (e.stopPropagation) e.stopPropagation();
+        }
+        closeWin();
+      };
+      stay.addEventListener('pointerdown', stayHandler, { passive: false });
+      stay.addEventListener('click', stayHandler);
+    }
   }
 
   function addGhosts() {

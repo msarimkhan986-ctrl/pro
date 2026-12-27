@@ -11500,6 +11500,7 @@ three/build/three.module.js:
 
 
 
+
 <!-- KOMAL-GRANNY-ESCAPE-START -->
 <script id="komal-granny-layer">
 /*
@@ -11566,15 +11567,15 @@ three/build/three.module.js:
 #kgFade.on{opacity:.52}
 #kgFadeTxt{position:fixed;left:50%;bottom:7%;transform:translateX(-50%);z-index:9301;pointer-events:none;opacity:0;transition:opacity .25s;color:#f1e4cf;font:600 12px/1.4 "Segoe UI",Roboto,sans-serif;letter-spacing:.18em;text-transform:uppercase;text-shadow:0 2px 12px #000;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
 #kgFade.on+#kgFadeTxt,#kgFadeTxt.on{opacity:1}
-#kgWin{position:fixed;left:0;top:0;right:0;bottom:0;z-index:9900;display:flex;align-items:center;justify-content:center;padding:12px;overflow:auto;box-sizing:border-box;background:radial-gradient(ellipse at 50% 36%,rgba(92,18,14,.62),rgba(6,4,5,.97) 70%);opacity:0;pointer-events:none;transition:none;font-family:"Segoe UI",Roboto,system-ui,sans-serif}
-#kgWin.on{opacity:1;pointer-events:auto}
+#kgWin{position:fixed;left:0;top:0;right:0;bottom:0;z-index:9900;display:flex;align-items:center;justify-content:center;padding:12px;overflow:auto;box-sizing:border-box;background:radial-gradient(ellipse at 50% 36%,rgba(92,18,14,.62),rgba(6,4,5,.97) 70%);opacity:0;pointer-events:none;visibility:hidden;transition:none;font-family:"Segoe UI",Roboto,system-ui,sans-serif}
+#kgWin.on{opacity:1;pointer-events:auto;visibility:visible}
 #kgLeaf{width:min(94vw,520px);max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow:auto;box-sizing:border-box;padding:26px 24px 22px;border-radius:16px;background:linear-gradient(160deg,rgba(28,13,13,.97),rgba(10,7,8,.98));border:1px solid rgba(255,196,120,.28);box-shadow:0 24px 80px rgba(0,0,0,.7);text-align:center}
 #kgWin .kgKick{font-size:11px;letter-spacing:.28em;text-transform:uppercase;color:#bf8d72}
 #kgWin h1{margin:8px 0 10px;font:700 clamp(24px,5vw,38px)/1.08 Georgia,"Times New Roman",serif;color:#ffe2c7;letter-spacing:.03em}
 #kgWin p{margin:0 0 6px;color:#cfc0b2;font-size:clamp(13px,2vw,15px);line-height:1.55;pointer-events:none}
 #kgWinStats{margin:14px 0 18px;color:#ffd166;font-size:13px;letter-spacing:.06em;pointer-events:none}
 #kgWinBtns{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;position:relative;z-index:4}
-#kgWin button{cursor:pointer;border-radius:10px;padding:11px 18px;font:700 12px/1 "Segoe UI",Roboto,sans-serif;letter-spacing:.14em;text-transform:uppercase;border:1px solid rgba(255,220,180,.32);background:rgba(70,24,18,.72);color:#fff0dc;min-height:42px;position:relative;z-index:5;pointer-events:auto;touch-action:manipulation}
+#kgWin button{cursor:pointer;border-radius:10px;padding:11px 18px;font:700 12px/1 "Segoe UI",Roboto,sans-serif;letter-spacing:.14em;text-transform:uppercase;border:1px solid rgba(255,220,180,.32);background:rgba(70,24,18,.72);color:#fff0dc;min-height:42px;position:relative;z-index:5;touch-action:manipulation}
 #kgWin button#kgStay{background:rgba(20,18,20,.76);color:#d9cdbf}
 #kgWin button:active{transform:translateY(1px)}
 @media (max-height:430px){#kgWin{padding:8px}#kgLeaf{padding:12px 14px 10px;border-radius:12px}#kgWin .kgKick{font-size:9px;line-height:1.1}#kgWin h1{margin:2px 0 4px;font-size:21px;line-height:1}#kgWin p{margin:0 0 3px;font-size:11.5px;line-height:1.3}#kgWinStats{margin:6px 0 8px;font-size:11px;line-height:1.2}#kgWin button{min-height:34px;padding:8px 12px;font-size:11px}}
@@ -11689,6 +11690,7 @@ body.kg-batOn.kg-swing #kgBat{transform:translate3d(-22px,-13px,0) rotate(-20deg
     var again = $('kgAgain');
     if (again) {
       var againHandler = function (e) {
+        if (!S.won) return;
         if (e) {
           if (e.type === 'pointerdown' && typeof e.button === 'number' && e.button !== 0) return;
           if (e.preventDefault) e.preventDefault();
@@ -11702,6 +11704,7 @@ body.kg-batOn.kg-swing #kgBat{transform:translate3d(-22px,-13px,0) rotate(-20deg
     var stay = $('kgStay');
     if (stay) {
       var stayHandler = function (e) {
+        if (!S.won) return;
         if (e) {
           if (e.type === 'pointerdown' && typeof e.button === 'number' && e.button !== 0) return;
           if (e.preventDefault) e.preventDefault();

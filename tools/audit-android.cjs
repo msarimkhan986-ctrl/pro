@@ -1465,7 +1465,7 @@ async function main() {
     })()`, true, 30000);
     const tOk = !!(cRun && cRun.mode0 === 'play' && cRun.hasTactical && cRun.version === '2.5.0' && cRun.opened === true && cRun.closedOpen === false &&
       Number.isFinite(cRun.base) && cRun.base > 0 && cRun.lowPr > 0 && cRun.ultraPr > cRun.lowPr + 0.2 &&
-      Math.abs(cRun.lowPr - cRun.base * 0.62) < 0.04 &&
+      Math.abs(cRun.lowPr - cRun.base * 0.85) < 0.04 &&
       cRun.st && cRun.st.renderer && Math.abs(cRun.st.renderer.pixelRatio - cRun.base) < 0.04 &&
       cRun.st.visuals.overlayOn === true && cRun.st.visuals.letterbox === true && cRun.st.visuals.dustDrawn === true &&
       cRun.dustLit > 0 && /hunt/.test(cRun.st.visuals.pulse || '') &&
@@ -1683,8 +1683,8 @@ async function main() {
       pRun.flags && pRun.flags.cinematic && pRun.flags.directors && pRun.flags.definitive && pRun.btn &&
       pRun.base && pRun.base.attached === true && pRun.base.scale === 1 && pRun.base.virtualRatio > 0 && pRun.base.grainGenerated === true &&
       pRun.opened && pRun.opened.visible === true && pRun.opened.classOpen === true &&
-      pRun.perf && pRun.perf.perfFlag === true && Math.abs(pRun.perf.scale - 0.68) < 0.001 && pRun.perf.level === 2 &&
-      Math.abs(pRun.perf.actualRatio - pRun.perf.virtualRatio * 0.68) < 0.03 && pRun.perf.grainOn === false &&
+      pRun.perf && pRun.perf.perfFlag === true && Math.abs(pRun.perf.scale - 0.78) < 0.001 && pRun.perf.level === 2 &&
+      Math.abs(pRun.perf.actualRatio - pRun.perf.virtualRatio * 0.78) < 0.03 && pRun.perf.grainOn === false &&
       pRun.perf.buffer && pRun.base.buffer && pRun.perf.buffer.w < pRun.base.buffer.w && pRun.perf.buffer.h < pRun.base.buffer.h &&
       pRun.grainOff && pRun.grainOff.classOff === true && pRun.grainOff.grainOn === false && pRun.grainOff.enabled === false &&
       pRun.restored && pRun.restored.scale === 1 && pRun.restored.perfMode === false && pRun.restored.grainEnabled === true && pRun.restored.grainOn === true &&
@@ -1719,7 +1719,7 @@ async function main() {
       pauseFocus.modeAfterResume = await cdp.evaluate("(() => window.__G ? window.__G.mode : null)()", true, 15000);
     } catch (e) { pauseFocus = { err: String(e).slice(0, 200) }; }
     const pauseFocusOk = !!(pauseFocus && pauseFocus.visible === true && pauseFocus.focusBefore === 'khpPBtn' && pauseFocus.opened === true && pauseFocus.closed === true && pauseFocus.focusRestored === true && pauseFocus.focusAfter === 'khpPBtn');
-    rec(17, 'Definitive 2.7.0 Ascendant works offline in Android WebView (frame telemetry, 0.68x Emergency scaling, grain toggle, accessible Performance Lab, pause-menu focus restore, prefs backup)', (pOk && pauseFocusOk) ? 'PASS' : 'FAIL',
+    rec(17, 'Definitive 2.7.0 Ascendant works offline in Android WebView (frame telemetry, 0.78x Emergency scaling, grain toggle, accessible Performance Lab, pause-menu focus restore, prefs backup)', (pOk && pauseFocusOk) ? 'PASS' : 'FAIL',
       JSON.stringify(Object.assign({}, pRun ? Object.assign({}, pRun, { panelText: (pRun.panelText || '').slice(0, 160), readout: (pRun.readout || '').slice(0, 260) }) : { pRun }, { pauseFocus })));
   } catch (e) {
     rec(17, 'Definitive 2.7.0 Ascendant Android WebView verification', 'FAIL', 'error: ' + String(e).slice(0, 400));

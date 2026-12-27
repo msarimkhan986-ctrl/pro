@@ -578,7 +578,6 @@ body.kg-batOn.kg-swing #kgBat{animation:kgBatSwing .28s cubic-bezier(.2,.7,.3,1)
 
   function showIntro() {
     if (S.introShowing) return;
-    releaseLockForOverlay();
     S.introShowing = true;
     S.introStretched = false;
     S.introHideAt = performance.now() + 9000;
@@ -802,12 +801,6 @@ body.kg-batOn.kg-swing #kgBat{animation:kgBatSwing .28s cubic-bezier(.2,.7,.3,1)
         if (g) { try { g.drag = 1; } catch (e) {} }
         S.lockGuard = true;
         try { document.exitPointerLock(); } catch (e) {}
-        setTimeout(function () {
-          if (S.lockGuard) {
-            S.lockGuard = false;
-            try { if (S.g && !document.pointerLockElement) S.g.drag = 0; } catch (e) {}
-          }
-        }, 400);
       }
     } catch (e) {}
   }
@@ -862,6 +855,10 @@ body.kg-batOn.kg-swing #kgBat{animation:kgBatSwing .28s cubic-bezier(.2,.7,.3,1)
         try { g.mon.freeze = S.prevFreeze; } catch (e) {}
       }
       try { g.god = !!S.prevGod; } catch (e) {}
+    }
+    if (S.lockGuard) {
+      S.lockGuard = false;
+      try { if (g) g.drag = 0; } catch (e) {}
     }
     S.promptKey = '';
     S.target = null;
@@ -1065,12 +1062,6 @@ body.kg-batOn.kg-swing #kgBat{animation:kgBatSwing .28s cubic-bezier(.2,.7,.3,1)
   ensureDom();
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('pointerdown', onPointerDown, true);
-  document.addEventListener('pointerlockchange', function () {
-    if (S.lockGuard && !document.pointerLockElement) {
-      S.lockGuard = false;
-      try { if (S.g) S.g.drag = 0; } catch (e) {}
-    }
-  });
   setInterval(tick, 140);
   tick();
 })();

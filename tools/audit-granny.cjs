@@ -237,19 +237,16 @@ function INSTRUMENT() {
         await page.waitForTimeout(250);
         await page.screenshot({ path: path.join(shotDir, 'granny-win.png') });
       }
-      try {
-        await page.locator('#kgStay').click({ timeout: 15000 });
-      } catch (clickErr) {
-        const geo = await page.evaluate(() => {
-          const box = (id) => { const el = document.getElementById(id); if (!el) return null; const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), pe: cs.pointerEvents, pos: cs.position, z: cs.zIndex, display: cs.display }; };
-          const b = document.getElementById('kgStay');
-          let hit = null;
-          if (b) { const r = b.getBoundingClientRect(); const h = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); hit = h ? (h.id || h.tagName) : null; }
-          const leaf = document.getElementById('kgLeaf');
-          return { win: box('kgWin'), leaf: box('kgLeaf'), btns: box('kgWinBtns'), stay: box('kgStay'), hit, vp: innerWidth + 'x' + innerHeight, scrollH: leaf ? leaf.scrollHeight : null, clientH: leaf ? leaf.clientHeight : null, scrollT: leaf ? leaf.scrollTop : null };
-        });
-        throw new Error('kgStay click failed geo=' + JSON.stringify(geo) + ' err=' + clickErr.message);
-      }
+      const pt = await page.evaluate(() => {
+        const b = document.getElementById('kgStay');
+        if (!b) return { error: 'missing kgStay' };
+        const r = b.getBoundingClientRect();
+        const x = r.x + r.width / 2, y = r.y + r.height / 2;
+        const h = document.elementFromPoint(x, y);
+        return { x, y, hit: h ? (h.id || h.tagName) : null, w: r.width, h: r.height };
+      });
+      if (pt.error || pt.hit !== 'kgStay') throw new Error('kgStay not hit-testable at center: ' + JSON.stringify(pt));
+      await page.mouse.click(pt.x, pt.y);
       await sleep(300);
       const afterStay = await page.evaluate(() => ({ s: window.__KG.state(), winOn: document.getElementById('kgWin').classList.contains('on') }));
       rec(route.id + ' Keep Exploring closes win screen and stays playable',
@@ -269,7 +266,7 @@ function INSTRUMENT() {
     rec('offline: no external requests and no page JS errors', urlIssues.length === 0 && pageErrors.length === 0 && consoleErrors.length === 0,
       `net=${urlIssues.length} pageErrors=${pageErrors.length} consoleErrors=${consoleErrors.length}` + (pageErrors[0] ? ' :: ' + pageErrors[0] : '') + (consoleErrors[0] ? ' :: ' + consoleErrors[0] : ''));
   } catch (e) {
-    rec('audit script completed', false, 'error: ' + String((e && e.stack) || e).slice(0, 500));
+    rec('audit script completed', false, 'error: ' + String((e && e.stack) || e).slice(0, 1500));
   } finally {
     await browser.close();
   }

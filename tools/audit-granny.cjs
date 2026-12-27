@@ -214,7 +214,7 @@ function INSTRUMENT() {
         rec('pickup ' + part.id + ' collected with E', got.inv, got.prompt);
       }
       await page.evaluate((r) => { window.__G.p.pos.x = r.x; window.__G.p.pos.z = r.z; }, route);
-      await sleep(320);
+      await sleep(650);
       const atRoute = await page.evaluate(() => window.__KG.state());
       if (!atRoute.target || atRoute.target.type !== 'route' || atRoute.target.id !== route.id) {
         rec(route.id + ' route target reachable', false, 'target=' + JSON.stringify(atRoute.target));

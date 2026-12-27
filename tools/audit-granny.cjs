@@ -67,7 +67,7 @@ function INSTRUMENT() {
   let browser;
   try { browser = await chromium.launch({ args, channel: 'chromium' }); }
   catch (e) { browser = await chromium.launch({ args }); }
-  const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, offline: true });
+  const context = await browser.newContext({ viewport: { width: 640, height: 360 }, offline: true });
   await context.addInitScript(INSTRUMENT);
   const page = await context.newPage();
   page.setDefaultTimeout(45000);
@@ -128,7 +128,7 @@ function INSTRUMENT() {
     await sleep(300);
     const clean = await page.evaluate(() => {
       const s = window.__KG.state();
-      const probe = ['sub', 'obj', 'big', 'stat', 'toast', 'tut', 'khcGuideWrap', 'khcReadout', 'khuHud', 'khlHud', 'khxHud'].map((id) => {
+      const probe = ['sub', 'obj', 'big', 'stat', 'toast', 'tut', 'khaCoach', 'khcGuideWrap', 'khcReadout', 'khuHud', 'khlHud', 'khxHud'].map((id) => {
         const el = document.getElementById(id);
         if (!el) return null;
         const cs = getComputedStyle(el);
@@ -137,14 +137,14 @@ function INSTRUMENT() {
       const bat = document.getElementById('kgBat');
       const batCs = bat ? getComputedStyle(bat) : null;
       const pr = document.getElementById('kgPrompt');
-      return { s, probe, bat: bat ? { opacity: parseFloat(batCs.opacity), visibility: batCs.visibility, display: batCs.display, text: bat.textContent.trim().length } : null, prompt: pr ? { on: pr.classList.contains('on'), text: pr.textContent } : null };
+      return { s, probe, bat: bat ? { opacity: parseFloat(batCs.opacity), visibility: batCs.visibility, display: batCs.display, parts: bat.querySelectorAll('path,rect,circle,line,polygon').length, text: bat.textContent.trim().length } : null, prompt: pr ? { on: pr.classList.contains('on'), text: pr.textContent } : null };
     });
     const hiddenProbes = clean.probe.filter((p) => p.id !== 'tut');
     const allHidden = hiddenProbes.every((p) => p.opacity < 0.05);
     rec('clean screen hides center/status lines with opacity only', clean.s.ghosts >= 5 && allHidden && clean.prompt.on === false,
       `ghosts=${clean.s.ghosts} probes=${hiddenProbes.map((p) => p.id + ':' + p.opacity).join(',')}`);
-    rec('carried bat is visible during play', !!clean.bat && clean.bat.opacity >= 0.9 && clean.bat.text > 10,
-      `opacity=${clean.bat ? clean.bat.opacity : 'none'}`);
+    rec('carried bat is visible during play', !!clean.bat && clean.bat.opacity >= 0.9 && clean.bat.parts > 0,
+      `opacity=${clean.bat ? clean.bat.opacity : 'none'} parts=${clean.bat ? clean.bat.parts : 0}`);
     if (shots) await page.screenshot({ path: path.join(shotDir, 'granny-clean.png') });
 
     // 3. Audio routing
@@ -153,15 +153,16 @@ function INSTRUMENT() {
       const s = window.__KG.state();
       const before = window.__kgAudit.starts;
       try { if (g.sfx) g.sfx('rain', {}); } catch (e) {}
-      try { if (g.A && g.A.play) g.A.play('thunder', {}); } catch (e) {}
+      try { if (g.A && g.A.rainLevel) g.A.rainLevel(1, true); } catch (e) {}
       const afterBlocked = window.__kgAudit.starts;
+      const volAfter = g.A && g.A.vol ? { amb: g.A.vol.amb, music: g.A.vol.music } : { amb: null, music: null };
       try { if (g.sfx) g.sfx('step', { x: 0, z: 0 }); } catch (e) {}
       const afterStep = window.__kgAudit.starts;
-      return { s, before, afterBlocked, afterStep, aStarts: window.__kgAudit.starts, aOsc: window.__kgAudit.oscStarts };
+      return { s, before, afterBlocked, afterStep, volAfter };
     });
-    rec('weather/ambient/music are muted (rain/thunder filtered)',
-      audio.s.weatherMuted === true && audio.s.audio.amb === 0 && audio.s.audio.music === 0 && audio.s.audio.sfxWrapped && audio.s.audio.playWrapped && (audio.afterBlocked - audio.before) === 0,
-      `amb=${audio.s.audio.amb} music=${audio.s.audio.music} rainDelta=${audio.afterBlocked - audio.before} stepDelta=${audio.afterStep - audio.afterBlocked}`);
+    rec('weather/ambient/music are muted (rain blocked, no thunder/rain bus)',
+      audio.s.weatherMuted === true && audio.volAfter.amb === 0 && audio.volAfter.music === 0 && audio.s.audio.sfxWrapped && (audio.afterBlocked - audio.before) === 0,
+      `amb=${audio.volAfter.amb} music=${audio.volAfter.music} rainDelta=${audio.afterBlocked - audio.before} stepDelta=${audio.afterStep - audio.afterBlocked}`);
     // Komal voice path: speech synth + ghost whisper starts oscillators
     const voice = await page.evaluate(() => {
       const before = window.__kgAudit.oscStarts;
@@ -175,7 +176,7 @@ function INSTRUMENT() {
     // 4. Pickup lock message: stand near car before parts
     const carRoute = st.routes.find((r) => r.id === 'car');
     await page.evaluate((r) => { window.__G.p.pos.x = r.x; window.__G.p.pos.z = r.z; }, carRoute);
-    await sleep(450);
+    await sleep(330);
     st = await page.evaluate(() => window.__KG.state());
     await page.keyboard.press('e');
     await sleep(250);
@@ -192,19 +193,19 @@ function INSTRUMENT() {
         (route.id === 'balloon' && (p.id === 'balloonRope' || p.id === 'burner'))));
       for (const part of parts) {
         await page.evaluate((p) => { window.__G.p.pos.x = p.x; window.__G.p.pos.z = p.z; }, part);
-        await sleep(430);
+        await sleep(320);
         const near = await page.evaluate(() => window.__KG.state());
         if (!near.target || near.target.id !== part.id) {
           rec('pickup ' + part.id, false, 'target=' + JSON.stringify(near.target) + ' pos=' + part.x + ',' + part.z);
           continue;
         }
         await page.keyboard.press('e');
-        await sleep(260);
+        await sleep(210);
         const got = await page.evaluate((id) => ({ inv: window.__KG.state().inventory.includes(id), prompt: window.__KG.state().prompt }), part.id);
         rec('pickup ' + part.id + ' collected with E', got.inv, got.prompt);
       }
       await page.evaluate((r) => { window.__G.p.pos.x = r.x; window.__G.p.pos.z = r.z; }, route);
-      await sleep(430);
+      await sleep(320);
       const atRoute = await page.evaluate(() => window.__KG.state());
       if (!atRoute.target || atRoute.target.type !== 'route' || atRoute.target.id !== route.id) {
         rec(route.id + ' route target reachable', false, 'target=' + JSON.stringify(atRoute.target));

@@ -1,9 +1,9 @@
 # KOMAL HORROR 5.6 — PHASE 31 FINAL VERIFICATION REPORT (2.9.1 "FINAL POLISH")
 
-Date: 2026-12-26
-Build: Definitive Edition 2.9.1 — "Final Polish" (additive layer on 2.9.0 "Crown")
+Date: 2026-12-26; fresh APK rebuild verified 2026-12-27
+Build: Definitive Edition 2.9.1 — "Final Polish" (additive layer on 2.9.0 "Crown") · Android app 5.6.3 (`versionCode 4`)
 Repository branch: `appjet`
-Verified CI commit: `9a56adf0b4d695dab2ce9669778e8da76da31664`
+Verified game CI commit: `9a56adf0b4d695dab2ce9669778e8da76da31664`; fresh APK rebuild commit: `03f32aeebe11a3f2c8f79acf123b9ffac675ff75`
 Verified game source SHA-256: `b12b230fccef106568a6036d286e1302adf5eada82194deee81f0e53ce1edfaf`
 
 ## What was completed in this phase
@@ -43,12 +43,12 @@ Verified game source SHA-256: `b12b230fccef106568a6036d286e1302adf5eada82194deee
 
 ## Android verification (real Android emulator CI)
 
-- GitHub Actions run: **51986338108** — **SUCCESS**
-  - `build-apk`: SUCCESS (17:59:37–18:01:45 UTC)
-  - `emulator-audit`: SUCCESS (18:01:51–18:06:56 UTC)
-- Release report `ANDROID_EMULATOR_AUDIT.txt` downloaded and checked: **30 PASS / 0 FAIL** (file size 48,052 bytes, SHA-256 `edbad8c4fd038c86bc42f41801647aa0305dd4b3d949b9920da8adff0af0b422`).
+- GitHub Actions run: **52117455427** — **SUCCESS** (fresh APK rebuild, 2026-12-27 13:43–13:51 UTC)
+  - `build-apk`: SUCCESS
+  - `emulator-audit`: SUCCESS
+- Release report `ANDROID_EMULATOR_AUDIT.txt` downloaded and checked: **30 PASS / 0 FAIL — ALL PASSED** (file size 48,043 bytes, SHA-256 `332100aae8a626fd2be476403b05691e6d5750546455a6017cddddca1a0b0a31`).
 - Device: Android API 34 (x86_64) emulator; WebView loaded the game offline from the installed fresh APK.
-- `ANDROID_EMULATOR_PREFLIGHT.txt` confirms APK hash `7678b23d6a9ab1cff838477652e31464088734f56456797a1066865bad09e03e`.
+- `ANDROID_EMULATOR_PREFLIGHT.txt` confirms APK hash `36e32478aa31d8d1a36956529a8af86062d686e98ebd70789248a9a939af11c0`.
 
 ### Key Android PASS evidence
 
@@ -68,10 +68,11 @@ Verified game source SHA-256: `b12b230fccef106568a6036d286e1302adf5eada82194deee
 - Release: `komal-horror-5.6-apk`
 - Direct download:
   `https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/Komal-Horror-5.6-debug.apk`
+- Android app version: **5.6.3** (`versionCode 4`)
 - Size: **3,810,138 bytes**
-- SHA-256: **7678b23d6a9ab1cff838477652e31464088734f56456797a1066865bad09e03e** (downloaded and re-hashed locally; matches preflight and release digest)
+- SHA-256: **36e32478aa31d8d1a36956529a8af86062d686e98ebd70789248a9a939af11c0** (downloaded and re-hashed locally; matches preflight and release digest)
 - Embedded `assets/Komal-5.6.html` SHA-256: **b12b230fccef106568a6036d286e1302adf5eada82194deee81f0e53ce1edfaf** (working source and Android asset are byte-identical)
-- Verified download: 2026-12-26T18:09Z from the GitHub release asset
+- Verified download: 2026-12-27T13:52Z from the GitHub release asset
 - Signing status: **debug/self-signed** because the optional private keystore secrets were not configured. The workflow is ready to build a private-signed release APK once those GitHub secrets are added.
 
 ## Preserved originals and source

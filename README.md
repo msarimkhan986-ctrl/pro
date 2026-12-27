@@ -14,14 +14,15 @@ and enemy-coach upgrades. The Android app declares **zero permissions** and
 
 ## Download the verified Android APK
 
-[**Komal-Horror-5.6-debug.apk**](https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/Komal-Horror-5.6-debug.apk) — 3,809,778 bytes
+[**Komal-Horror-5.6-debug.apk**](https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/Komal-Horror-5.6-debug.apk) — 3,810,138 bytes
 
-- APK SHA-256: `7678b23d6a9ab1cff838477652e31464088734f56456797a1066865bad09e03e`
+- Android app version: **5.6.3** (`versionCode 4`) — fresh rebuild on 2026-12-27
+- APK SHA-256: `36e32478aa31d8d1a36956529a8af86062d686e98ebd70789248a9a939af11c0`
 - Embedded `assets/Komal-5.6.html` SHA-256: `b12b230fccef106568a6036d286e1302adf5eada82194deee81f0e53ce1edfaf`
-- Verified CI run: [51986338108](https://github.com/msarimkhan986-ctrl/pro/actions/runs/51986338108) (commit `9a56adf0`) — `build-apk` PASS and `emulator-audit` PASS (**30 PASS / 0 FAIL**, including T20 Final Polish 2.9.1).
+- Verified CI run: [52117455427](https://github.com/msarimkhan986-ctrl/pro/actions/runs/52117455427) (commit `03f32ae`) — `build-apk` PASS and `emulator-audit` PASS (**30 PASS / 0 FAIL**, including T20 Final Polish 2.9.1).
 - Browser audit: **AUDIT RESULT: ALL PASSED — 0 failing checks** (revision 36, `node tools/audit-browser.cjs` on final HTML `b12b230fccef106568a6036d286e1302adf5eada82194deee81f0e53ce1edfaf`), including T20 Crown and tightened T21 Final Polish 2.9.1 (all six objectives matched/distinct, exact state restore, endings + journal, observed profile/QA frames).
 - Release page: [komal-horror-5.6-apk](https://github.com/msarimkhan986-ctrl/pro/releases/tag/komal-horror-5.6-apk)
-- Emulator audit: [ANDROID_EMULATOR_AUDIT.txt](https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/ANDROID_EMULATOR_AUDIT.txt) — 48,052 bytes, SHA-256 `edbad8c4fd038c86bc42f41801647aa0305dd4b3d949b9920da8adff0af0b422` (**30 PASS / 0 FAIL**, includes T20 2.9.1)
+- Emulator audit: [ANDROID_EMULATOR_AUDIT.txt](https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/ANDROID_EMULATOR_AUDIT.txt) — 48,043 bytes, SHA-256 `332100aae8a626fd2be476403b05691e6d5750546455a6017cddddca1a0b0a31` (**30 PASS / 0 FAIL**, includes T20 2.9.1)
 
 Install by downloading the APK on an Android 7.0+ phone, allowing the browser or
 file manager to install unknown apps, tapping the file and installing. Or use:

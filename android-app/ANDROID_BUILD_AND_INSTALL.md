@@ -3,35 +3,35 @@
 This folder is a complete Android Studio project that wraps your verified game
 file (`Komal-5.6.html`) in an offline Android WebView app.
 
-> **Status (verified 2026-12-24):** the Android project in this folder is complete
-> and the APK was built, signed and installed on an Android API 34 x86_64
+> **Status (verified 2026-12-27):** the Android project in this folder is complete
+> and the fresh APK was built, signed and installed on an Android API 34 x86_64
 > emulator by the repository's GitHub Actions workflow. It is published as a
 > direct GitHub Release asset (no GitHub sign-in needed):
 >
 > **https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/Komal-Horror-5.6-debug.apk**
-> (3,527,806 bytes). The APK file SHA-256 is
-> `a4a65155f6a90b2e083aaaac0cf8ff59c658cb139b46d63a8743303a8a9e746c`.
+> (3,810,138 bytes, app version 5.6.3 / versionCode 4). The APK file SHA-256 is
+> `36e32478aa31d8d1a36956529a8af86062d686e98ebd70789248a9a939af11c0`.
 > Every rebuild re-signs the APK, so that file hash changes per build; the
 > embedded game file `assets/Komal-5.6.html` has SHA-256
-> `dad5a4b4ca723bda48158142b662d5d87949c0b7d33daa353b434f9811d65145`
+> `b12b230fccef106568a6036d286e1302adf5eada82194deee81f0e53ce1edfaf`
 > (the verified original backup remains unchanged at
 > `3017b12e07364ec165a27526224970b17fe70cf789ea9c196f9a6cdd01d634de`).
 >
-> Verified CI run [51627991433](https://github.com/msarimkhan986-ctrl/pro/actions/runs/51627991433)
-> (commit `9d71c3f`) passed both jobs: `build-apk` (asset hash check, zero
-> permissions / no INTERNET, `apksigner verify`, APK release asset) and
+> Verified CI run [52117455427](https://github.com/msarimkhan986-ctrl/pro/actions/runs/52117455427)
+> (commit `03f32ae`) passed both jobs: `build-apk` (asset hash check, zero
+> permissions / no INTERNET, signature verification, APK release asset) and
 > `emulator-audit` (installation, Game ID, New Game, 3D rendering/game loop,
-> WASD movement, touch camera drag, hardware Back pause/resume, offline
-> AudioContext/SFX/eSpeak voice signals, save/reload/Continue, zero network
-> requests, zero failed loads/JS/console errors/renderer crashes/fatal logcat;
-> **20 checks PASS, 0 FAIL, 0 NOT TESTED — ALL PASSED**). A fresh download was
-> also re-checked: its SHA-256 matches the release notes and its embedded
-> `assets/Komal-5.6.html` hashes to `dad5a4b4…d65145`. On-device runtime has
+> movement/camera/touch controls, Back/lifecycle, offline audio/voice, save and
+> Continue, zero network requests, zero failed loads/JS/console errors/renderer
+> crashes/fatal logcat; **30 checks PASS, 0 FAIL — ALL PASSED**, including all
+> additive layers through Final Polish 2.9.1). A fresh download was re-hashed
+> locally and matches the release notes (`36e32478…af11c0`); its embedded
+> `assets/Komal-5.6.html` hashes to `b12b230f…1edfaf`. On-device runtime has
 > **not** been tested on a physical phone; only an Android API 34 emulator was
 > used. You can rebuild with Android Studio (Option A), the command line
 > (Option B), or GitHub Actions (Option C). Android Studio's first sync needs
 > internet to download Gradle and the Android plugin; after that, building is
-> local. The published audit report is [ANDROID_EMULATOR_AUDIT.txt](https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/ANDROID_EMULATOR_AUDIT.txt) (8,264 bytes, SHA-256 `24e9c9f5…754020`, **ANDROID AUDIT RESULT: ALL PASSED**). Full verified status, provisional ratings and limits are in ../PHASE17_FINAL_REPORT.md.
+> local. The published audit report is [ANDROID_EMULATOR_AUDIT.txt](https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/ANDROID_EMULATOR_AUDIT.txt) (48,043 bytes, SHA-256 `332100aa…1a0b0a31`, **ANDROID AUDIT RESULT: ALL PASSED**). Full verified status, provisional ratings and limits are in ../PHASE31_FINAL_REPORT.md.
 
 ## 1. What the app does
 
@@ -39,9 +39,9 @@ file (`Komal-5.6.html`) in an offline Android WebView app.
 |---|---|
 | App name | Komal Horror 5.6 |
 | Package / applicationId | `com.komalhorror.game` |
-| Version | 5.6 (versionCode 1) |
+| Version | 5.6.3 (versionCode 4) |
 | Min Android | 7.0 (API 24) |
-| Game file | `app/src/main/assets/Komal-5.6.html` — synchronized with the working `Komal-5.6.html` (`SHA-256 dad5a4b4ca723bda48158142b662d5d87949c0b7d33daa353b434f9811d65145`, including the Atmosphere+ offline upgrade layer and small Phase 3 fixes; original backup remains `3017b12e…d634de`) |
+| Game file | `app/src/main/assets/Komal-5.6.html` — synchronized with the working `Komal-5.6.html` (`SHA-256 b12b230fccef106568a6036d286e1302adf5eada82194deee81f0e53ce1edfaf`, Definitive Edition 2.9.1 Final Polish; original backup remains `3017b12e…d634de`) |
 | Permissions | **None**. No `INTERNET` permission is declared. |
 | Offline enhancement | Atmosphere+ v1.1.0 embedded in the HTML asset — cinematic atmosphere, adaptive procedural score, compass/danger-sense HUD, settings panel, input/lifecycle safety and AI fairness guard; no extra permissions or files |
 | UI | Fullscreen WebView with hardware acceleration |

@@ -4250,12 +4250,12 @@ three/build/three.module.js:
   const CSS = `
   #khxVig,#khxGrain,#khxDanger,#khxHud,#khxPanel{font-family:inherit}
   #khxVig{position:fixed;inset:0;z-index:3;pointer-events:none;opacity:0;transition:opacity .8s ease;
-    background:radial-gradient(ellipse at 50% 48%,transparent 37%,rgba(4,2,1,.30) 72%,rgba(0,0,0,.68) 100%)}
+    background:radial-gradient(ellipse at 50% 48%,transparent 48%,rgba(4,2,1,.14) 76%,rgba(0,0,0,.42) 100%)}
   #khxDanger{position:fixed;inset:0;z-index:4;pointer-events:none;opacity:0;transition:opacity .3s ease;
-    background:radial-gradient(ellipse at 50% 50%,transparent 28%,rgba(105,8,4,.34) 68%,rgba(90,3,0,.72) 100%);mix-blend-mode:multiply}
+    background:radial-gradient(ellipse at 50% 50%,transparent 36%,rgba(70,10,8,.12) 74%,rgba(54,6,4,.28) 100%);mix-blend-mode:multiply}
   #khxGrain{position:fixed;inset:0;width:100vw;height:100vh;z-index:5;pointer-events:none;opacity:0;image-rendering:pixelated;transition:opacity .5s}
-  body.tc #khxVig{background:radial-gradient(ellipse at 50% 48%,transparent 42%,rgba(4,2,1,.25) 76%,rgba(0,0,0,.58) 100%)}
-  body.tc #khxGrain{opacity:.08!important}
+  body.tc #khxVig{background:radial-gradient(ellipse at 50% 48%,transparent 52%,rgba(4,2,1,.12) 80%,rgba(0,0,0,.36) 100%)}
+  body.tc #khxGrain{opacity:.035!important}
   body.khx-no-visuals #khxVig,body.khx-no-visuals #khxDanger,body.khx-no-visuals #khxGrain{display:none!important}
   #khxHud{position:fixed;inset:0;z-index:7;pointer-events:none;opacity:0;transition:opacity .35s}
   #khxHud.on{opacity:1}
@@ -4601,15 +4601,15 @@ three/build/three.module.js:
     const danger = document.getElementById('khxDanger');
     const grain = document.getElementById('khxGrain');
     if (!vig || !danger || !grain) return;
-    vig.style.opacity = vis ? (S.fear * 0.75 + 0.15) : 0;
-    danger.style.opacity = vis ? (S.fear * S.fear * 0.62 * rateFor()) : 0;
-    grain.style.opacity = vis ? (prefs.intensity === 'intense' ? 0.10 : 0.075) : 0;
+    vig.style.opacity = vis ? (S.fear * 0.32 + 0.08) : 0;
+    danger.style.opacity = vis ? (S.fear * S.fear * 0.24 * rateFor()) : 0;
+    grain.style.opacity = vis ? (prefs.intensity === 'intense' ? 0.045 : 0.035) : 0;
     // fog + exposure atmosphere, tracking base when original game changes it
     const fog = g.scene && g.scene.fog;
     if (fog && typeof fog.density === 'number') {
       if (S.fogBase != null && S.fogApplied != null && Math.abs(fog.density - S.fogApplied) > 0.00002) S.fogBase = fog.density;
       if (S.fogBase != null) {
-        let mult = prefs.visuals ? 1 + S.fear * (0.22 * rateFor()) : 1;
+        let mult = prefs.visuals ? 1 + S.fear * (0.08 * rateFor()) : 1;
         if (g.room === 'tunnel') mult *= 1.04;
         fog.density = S.fogBase * mult;
         S.fogApplied = fog.density;
@@ -4619,16 +4619,16 @@ three/build/three.module.js:
         fog.color.copy(S.fogColorBase);
         if (prefs.visuals && S.fear > 0.05) {
           const dangerCol = (fog.color.r + fog.color.g + fog.color.b) || 1;
-          const k = Math.min(0.34, S.fear * 0.28 * rateFor());
-          fog.color.r = fog.color.r * (1 - k) + 0.18 * k;
-          fog.color.g = fog.color.g * (1 - k) + 0.025 * k;
-          fog.color.b = fog.color.b * (1 - k) + 0.018 * k;
+          const k = Math.min(0.12, S.fear * 0.10 * rateFor());
+          fog.color.r = fog.color.r * (1 - k) + 0.08 * k;
+          fog.color.g = fog.color.g * (1 - k) + 0.045 * k;
+          fog.color.b = fog.color.b * (1 - k) + 0.032 * k;
         }
         S.fogColorLast = fog.color.getHex();
       }
     }
     if (g.renderer && typeof g.renderer.toneMappingExposure === 'number') {
-      g.renderer.toneMappingExposure = S.expBase * (prefs.visuals ? (1 - S.fear * 0.08) : 1);
+      g.renderer.toneMappingExposure = S.expBase * (prefs.visuals ? (1 - S.fear * 0.03) : 1);
     }
     // grain animation every 150ms, fewer particles on touch/reduced motion
     if (prefs.visuals && g.mode === 'play' && !reduceMotion && S.t - S.grainLast > 0.15) {
@@ -6144,6 +6144,32 @@ three/build/three.module.js:
 })();
 </script>
 <!-- KHX-DEFINITIVE:END Definitive Edition 2.0 offline upgrade -->
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 <!-- KOMAL-APEX-BEGIN -->
 <script id="komal-apex-layer">
 /*
@@ -6663,7 +6689,6 @@ three/build/three.module.js:
 
 </script>
 <!-- KOMAL-APEX-END -->
-
 <!-- KOMAL-TACTICAL-BEGIN -->
 <script id="komal-tactical-layer">
 /*
@@ -7264,7 +7289,6 @@ three/build/three.module.js:
 
 </script>
 <!-- KOMAL-TACTICAL-END -->
-
 <!-- KOMAL-CINEMATIC-BEGIN -->
 <script id="komal-cinematic-layer">
 /*
@@ -7289,10 +7313,10 @@ three/build/three.module.js:
 
   var PREF_KEY = 'komal-cinematic-prefs-v1';
   var QUALITY_ORDER = ['low', 'balanced', 'high', 'ultra'];
-  var QUALITY_SCALE = { low: 0.62, balanced: 0.82, high: 1.0, ultra: 1.2 };
+  var QUALITY_SCALE = { low: 0.85, balanced: 0.94, high: 1.0, ultra: 1.15 };
   var DUST_COUNT = { low: 26, balanced: 44, high: 64, ultra: 92 };
   var QUALITY_LABEL = { low: 'Low', balanced: 'Balanced', high: 'High', ultra: 'Ultra' };
-  var DEFAULTS = { quality: 'high', adaptive: true, dust: true, grade: true, pulse: true, letterbox: false, fieldGuide: true };
+  var DEFAULTS = { quality: 'high', adaptive: false, dust: true, grade: true, pulse: true, letterbox: false, fieldGuide: true };
   var S = {
     g: null, open: false, errors: 0, lastErr: '', lastTick: 0, ticks: 0,
     baseRatio: 0, lastApplied: null, adaptLevel: 0, adaptDowns: 0, adaptUps: 0,
@@ -7325,11 +7349,11 @@ three/build/three.module.js:
     '#khcFx{position:fixed;inset:0;z-index:5;pointer-events:none;overflow:hidden;opacity:0;transition:opacity .35s}',
     '#khcFx.on{opacity:1}',
     '#khcDust{position:absolute;inset:0;width:100%;height:100%;opacity:.72}',
-    '#khcGrade{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 48%,rgba(0,0,0,0) 44%,rgba(3,3,4,.40) 100%),linear-gradient(180deg,rgba(39,25,15,.10),rgba(3,7,11,.16))}',
-    '#khcPulse{position:absolute;inset:0;opacity:0;transition:opacity .45s;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 48%,rgba(196,38,19,.34) 100%)}',
-    '#khcPulse.watch{opacity:.8;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 52%,rgba(196,136,48,.24) 100%)}',
-    '#khcPulse.hunt{opacity:1;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 42%,rgba(196,38,19,.46) 100%);animation:khcPulse 1.45s ease-in-out infinite}',
-    '@keyframes khcPulse{0%,100%{opacity:.58}50%{opacity:1}}',
+    '#khcGrade{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 48%,rgba(0,0,0,0) 52%,rgba(3,3,4,.24) 100%),linear-gradient(180deg,rgba(39,25,15,.06),rgba(3,7,11,.10))}',
+    '#khcPulse{position:absolute;inset:0;opacity:0;transition:opacity .45s;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 56%,rgba(120,26,16,.14) 100%)}',
+    '#khcPulse.watch{opacity:.65;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 58%,rgba(196,136,48,.10) 100%)}',
+    '#khcPulse.hunt{opacity:.85;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 54%,rgba(150,30,20,.22) 100%);animation:khcPulse 1.45s ease-in-out infinite}',
+    '@keyframes khcPulse{0%,100%{opacity:.4}50%{opacity:.85}}',
     '#khcBars{position:absolute;inset:0;pointer-events:none}',
     '#khcBars i{position:absolute;left:0;right:0;height:0;background:#020202;transition:height .35s ease}',
     '#khcBars .khcTop{top:0}#khcBars .khcBot{bottom:0}',
@@ -7646,7 +7670,7 @@ three/build/three.module.js:
     var r = refreshRendererBase(g);
     if (!r || typeof r.setPixelRatio !== 'function') return;
     var eff = effectiveQuality();
-    var target = clamp((S.baseRatio || 1) * (QUALITY_SCALE[eff] || 1), 0.42, 2.2);
+    var target = clamp((S.baseRatio || 1) * (QUALITY_SCALE[eff] || 1), 0.68, 2.2);
     target = round(target, 3);
     try {
       if (Math.abs((Number(r.getPixelRatio()) || 0) - target) > 0.003) r.setPixelRatio(target);
@@ -7987,9 +8011,6 @@ three/build/three.module.js:
 
 </script>
 <!-- KOMAL-CINEMATIC-END -->
-
-
-
 <!-- KOMAL-DIRECTORS-BEGIN -->
 <script id="komal-directors-layer">
 /*
@@ -8597,8 +8618,6 @@ three/build/three.module.js:
 
 </script>
 <!-- KOMAL-DIRECTORS-END -->
-
-
 <!-- KOMAL-ASCENDANT-BEGIN -->
 <script id="komal-ascendant-layer">
 /*
@@ -8628,9 +8647,9 @@ three/build/three.module.js:
   if (window.__KHP && window.__KHP.version) return;
 
   var PREF_KEY = 'komal-ascendant-prefs-v1';
-  var DEFAULTS = { governor: true, perfMode: false, grain: true };
-  var LEVEL_SCALE = [1, 0.84, 0.68];
-  var PERF_MODE_SCALE = 0.68;
+  var DEFAULTS = { governor: false, perfMode: false, grain: true };
+  var LEVEL_SCALE = [1, 0.92, 0.84];
+  var PERF_MODE_SCALE = 0.78;
   var SAMPLE_MAX = 180;
   var S = {
     g: null, ticks: 0, errors: 0, lastErr: '',
@@ -8669,7 +8688,7 @@ three/build/three.module.js:
   var CSS = [
     '#khpGrain{position:fixed;inset:-48px;z-index:6;pointer-events:none;opacity:0;transition:opacity .35s;background-repeat:repeat;',
     '  mix-blend-mode:overlay;will-change:transform}',
-    '#khpGrain.on{opacity:.15;animation:khpGrainShift 1.15s steps(6) infinite}',
+    '#khpGrain.on{opacity:.035;animation:khpGrainShift 1.15s steps(6) infinite}',
     '@keyframes khpGrainShift{0%{transform:translate3d(0,0,0)}18%{transform:translate3d(-17px,11px,0)}34%{transform:translate3d(13px,-19px,0)}',
     '  52%{transform:translate3d(-11px,-9px,0)}70%{transform:translate3d(19px,14px,0)}86%{transform:translate3d(-7px,17px,0)}100%{transform:translate3d(0,0,0)}}',
     'body.khp-grain-off #khpGrain,body.khp-panel-open #khpGrain{opacity:0!important;animation:none!important}',
@@ -8719,7 +8738,7 @@ three/build/three.module.js:
       '<h2 id="khpTitle">Ascendant — Performance Lab</h2>',
       '<p class="ksub">Offline adaptive resolution governor, emergency performance mode and cinematic film grain. Every option is reversible; your Game ID, saves and original settings stay untouched.</p>',
       '<div class="krow"><span><b>Automatic Performance Governor</b><small>Lowers renderer resolution when sustained low frame rate is detected and restores it after recovery</small></span><input id="khpOptGovernor" type="checkbox" aria-label="Automatic Performance Governor"></div>',
-      '<div class="krow"><span><b>Emergency Performance Mode</b><small>Forces a 0.68x resolution floor and pauses cosmetic grain for weak devices</small></span><input id="khpOptPerf" type="checkbox" aria-label="Emergency Performance Mode"></div>',
+      '<div class="krow"><span><b>Emergency Performance Mode</b><small>Forces a 0.78x resolution floor and pauses cosmetic grain for weak devices</small></span><input id="khpOptPerf" type="checkbox" aria-label="Emergency Performance Mode"></div>',
       '<div class="krow"><span><b>Cinematic Film Grain</b><small>Offline procedural grain texture blended with the existing colour grade</small></span><input id="khpOptGrain" type="checkbox" aria-label="Cinematic Film Grain"></div>',
       '<div id="khpReadout">Loading live performance telemetry…</div>',
       '<div class="kactions"><button id="khpReset" class="kbtn" type="button">Reset defaults</button><button id="khpClose" class="kbtn kclose" type="button">Close</button></div>',
@@ -9181,8 +9200,6 @@ three/build/three.module.js:
 
 </script>
 <!-- KOMAL-ASCENDANT-END -->
-
-
 <!-- KOMAL-ULTIMATE-BEGIN -->
 <script id="komal-ultimate-layer">
 /*
@@ -9385,22 +9402,21 @@ three/build/three.module.js:
       '#khuHud{position:fixed;left:14px;right:14px;bottom:142px;z-index:45;pointer-events:none;',
       'display:none;max-width:620px;margin:0 auto;padding:8px 12px;border-radius:12px;',
       'background:rgba(8,9,14,.72);border:1px solid rgba(225,198,138,.22);',
-      'color:#f2ead9;font:500 12px/1.35 system-ui,sans-serif;backdrop-filter:blur(6px);',
+      'color:#f2ead9;font:500 12px/1.35 system-ui,sans-serif;backdrop-filter:blur(2px);',
       'box-shadow:0 8px 24px rgba(0,0,0,.35)}',
       '#khuHud.on{display:block}.khu-no-hud #khuHud{display:none}',
       '#khuHudTop{display:flex;gap:10px;align-items:center;justify-content:space-between;',
       'text-transform:uppercase;letter-spacing:.08em;font-size:10px;color:#e8bf7d}',
-      '#khuDangerTrack{height:4px;margin:6px 0;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}',
-      '#khuDangerBar{height:100%;width:0%;background:linear-gradient(90deg,#6abf8f,#e5b25c,#e35d5d);transition:width .25s ease}',
+      '#khuDangerTrack,#khuDangerBar{display:none!important}',
       '#khuCoach{margin-top:3px;color:#f4eee4}',
       '.khu-state{padding:2px 6px;border-radius:99px;background:rgba(255,255,255,.1);text-transform:none;letter-spacing:0}',
       '#khuVignette{position:fixed;inset:0;z-index:30;pointer-events:none;display:none;',
-      'background:radial-gradient(ellipse at center,transparent 42%,rgba(118,8,8,.34) 100%)}',
+      'background:radial-gradient(ellipse at center,transparent 60%,rgba(34,10,10,.16) 100%)}',
       '.khu-threat #khuVignette{display:block}',
       '.khu-panic #khuVignette{display:block;animation:khuPulse 1.35s ease-in-out infinite}',
-      '.khu-reduced #khuVignette{animation:none!important;opacity:.55}',
+      '.khu-reduced #khuVignette{animation:none!important;opacity:.3}',
       '.khu-reduced *{scroll-behavior:auto!important}',
-      '@keyframes khuPulse{0%,100%{opacity:.45}50%{opacity:1}}',
+      '@keyframes khuPulse{0%,100%{opacity:.22}50%{opacity:.5}}',
       '#khuPanel{position:fixed;inset:0;z-index:13000;display:none;place-items:center;',
       'background:rgba(3,4,7,.78);backdrop-filter:blur(8px);padding:16px}',
       '#khuPanel.on{display:grid}',
@@ -9440,7 +9456,7 @@ three/build/three.module.js:
       '<div id="khuSub">Offline · additive · original saves untouched</div>',
       '<div id="khuReadout" aria-live="polite">Loading companion telemetry…</div>',
       row('khuOptCoach', 'Enemy-state Coach', 'Live safe instructions for patrol, suspicion, search and chase.'),
-      row('khuOptThreat', 'Threat HUD & vignette', 'Danger meter, tension vignette and heartbeat pulse.'),
+      row('khuOptThreat', 'Threat HUD & vignette', 'Enemy-state indicator, subtle tension vignette and pulse.'),
       row('khuOptNav', 'Navigation retrace', 'Mission hint, waypoint cue and distance travelled.'),
       row('khuOptSave', 'Save-integrity guard', 'Validates progress and stores offline checkpoint snapshots.'),
       row('khuOptScars', 'Session scars', 'Counts near-death moments, chases and search phases.'),
@@ -9488,9 +9504,7 @@ three/build/three.module.js:
     hud.setAttribute('aria-label', 'Enemy state and safe coaching');
     hud.innerHTML = [
       '<div id="khuHudTop"><span id="khuHudMission">Mission 1 · Day 1</span>',
-      '<span class="khu-state" id="khuHudState">patrol</span>',
-      '<span id="khuHudDanger">Danger 10%</span></div>',
-      '<div id="khuDangerTrack"><div id="khuDangerBar"></div></div>',
+      '<span class="khu-state" id="khuHudState">patrol</span></div>',
       '<div id="khuCoach">Listening to the haveli…</div>'
     ].join('');
     document.body.appendChild(hud);
@@ -9509,8 +9523,8 @@ three/build/three.module.js:
 
     S.refs = {
       panel: panel, readout: $('khuReadout'), hud: hud, vig: vig,
-      coach: $('khuCoach'), dangerBar: $('khuDangerBar'), hudState: $('khuHudState'),
-      hudMission: $('khuHudMission'), hudDanger: $('khuHudDanger'),
+      coach: $('khuCoach'), hudState: $('khuHudState'),
+      hudMission: $('khuHudMission'),
       optCoach: $('khuOptCoach'), optThreat: $('khuOptThreat'),
       optNav: $('khuOptNav'), optSave: $('khuOptSave'),
       optScars: $('khuOptScars'), optReduced: $('khuOptReduced'),
@@ -9554,8 +9568,6 @@ three/build/three.module.js:
     r.hud.classList.toggle('on', !!show);
     if (r.hudState) r.hudState.textContent = state;
     if (r.hudMission) r.hudMission.textContent = 'Mission ' + S.mission + ' · Day ' + S.day;
-    if (r.hudDanger) r.hudDanger.textContent = 'Danger ' + danger + '%';
-    if (r.dangerBar) r.dangerBar.style.width = danger + '%';
     if (r.coach) r.coach.textContent = prefs.coach ? text : 'Coach hidden — trust your ears and keep moving quietly.';
   }
 
@@ -9855,8 +9867,6 @@ three/build/three.module.js:
 
 </script>
 <!-- KOMAL-ULTIMATE-END -->
-
-
 <!-- KOMAL-CROWN-BEGIN -->
 <script id="komal-crown-layer">
 /*
@@ -10517,13 +10527,6 @@ three/build/three.module.js:
 
 </script>
 <!-- KOMAL-CROWN-END -->
-
-
-
-
-
-
-
 <!-- KOMAL-CROWN-3.1-BEGIN -->
 <script id="komal-crown-3-layer">
 /*
@@ -10612,11 +10615,11 @@ three/build/three.module.js:
       '#k31Fx{position:fixed;inset:0;pointer-events:none;z-index:58;overflow:hidden;display:none}',
       '#k31Fx.on{display:block}',
       '#k31Grade{position:absolute;inset:0;opacity:.9;background:linear-gradient(125deg,rgba(255,214,170,.085) 0%,rgba(255,255,255,0) 32%,rgba(96,148,170,.06) 68%,rgba(0,0,0,0) 100%);transition:opacity .6s ease}',
-      '#k31Vig{position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 52%,rgba(0,0,0,.46) 100%);transition:opacity .8s ease}',
+      '#k31Vig{position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 60%,rgba(0,0,0,.30) 100%);transition:opacity .8s ease}',
       '#k31Dust{position:absolute;inset:0;width:100%;height:100%}',
       'body.k31-kalm #k31Grade{opacity:.45}',
-      'body.k31-danger #k31Vig{background:radial-gradient(ellipse at center,rgba(0,0,0,0) 42%,rgba(64,8,8,.68) 100%)}',
-      'body.k31-danger #k31Grade{background:linear-gradient(125deg,rgba(255,170,140,.10) 0%,rgba(255,255,255,0) 35%,rgba(150,32,20,.10) 100%)}',
+      'body.k31-danger #k31Vig{background:radial-gradient(ellipse at center,rgba(0,0,0,0) 58%,rgba(30,8,8,.34) 100%)}',
+      'body.k31-danger #k31Grade{background:linear-gradient(125deg,rgba(255,170,140,.04) 0%,rgba(255,255,255,0) 40%,rgba(120,32,20,.04) 100%)}',
       'body.k31-no-art #k31Fx{display:none!important}',
       '#k31Modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(8,4,3,.74);z-index:9000;padding:18px}',
       '#k31Modal.on{display:flex}',

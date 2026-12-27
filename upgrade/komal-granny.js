@@ -185,6 +185,7 @@ body.kg-batOn.kg-swing #kgBat{transform:translate3d(-22px,-13px,0) rotate(-20deg
     var again = $('kgAgain');
     if (again) {
       var againHandler = function (e) {
+        if (!S.won) return;
         if (e) {
           if (e.type === 'pointerdown' && typeof e.button === 'number' && e.button !== 0) return;
           if (e.preventDefault) e.preventDefault();
@@ -198,6 +199,7 @@ body.kg-batOn.kg-swing #kgBat{transform:translate3d(-22px,-13px,0) rotate(-20deg
     var stay = $('kgStay');
     if (stay) {
       var stayHandler = function (e) {
+        if (!S.won) return;
         if (e) {
           if (e.type === 'pointerdown' && typeof e.button === 'number' && e.button !== 0) return;
           if (e.preventDefault) e.preventDefault();

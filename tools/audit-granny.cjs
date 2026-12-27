@@ -131,6 +131,22 @@ function INSTRUMENT() {
     await sleep(450);
     st = await page.evaluate(() => window.__KG.state());
     rec('intro dismisses on tap and restores play', st.introShowing === false, `introShowing=${st.introShowing}`);
+    const winHiddenHit = await page.evaluate(() => {
+      const win = document.getElementById('kgWin');
+      const again = document.getElementById('kgAgain');
+      const r = again.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return {
+        on: !!win && win.classList.contains('on'),
+        visibility: win ? getComputedStyle(win).visibility : '',
+        pe: getComputedStyle(again).pointerEvents,
+        hitAgain: hit === again || (!!hit && again.contains(hit)),
+        hit: hit ? (hit.id || hit.tagName) : null
+      };
+    });
+    rec('hidden win overlay is not hit-testable during play (no accidental Play Again reload)',
+      !winHiddenHit.on && winHiddenHit.visibility !== 'visible' && !winHiddenHit.hitAgain && winHiddenHit.pe === 'none',
+      JSON.stringify(winHiddenHit));
 
     // 2. Clean screen + bat
     await page.waitForFunction(() => { const s = window.__KG.state(); return !s.introShowing && document.body.classList.contains('kg-batOn'); }, null, { timeout: 20000 });

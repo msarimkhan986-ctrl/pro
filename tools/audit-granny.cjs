@@ -5,7 +5,7 @@
  * Verifies in real Chromium (file://, offline):
  *  - sleeping/wake intro with Komal "I see you" subtitle
  *  - clean screen (center/status lines ghosted via opacity, no mid-screen text)
- *  - carried bat visible during play
+ *  - bat removed from player hand and attached to Komal's right hand; Komal swings it to damage player
  *  - 4 escape routes (car, main door, helicopter, balloon) + 8 collectible parts
  *  - E-key pickup, missing-part lock message, escape animation, win overlay,
  *    Keep Exploring continue flow, and 4/4 escape persistence
@@ -149,7 +149,7 @@ function INSTRUMENT() {
       JSON.stringify(winHiddenHit));
 
     // 2. Clean screen + bat
-    await page.waitForFunction(() => { const s = window.__KG.state(); return !s.introShowing && document.body.classList.contains('kg-batOn'); }, null, { timeout: 20000 });
+    await page.waitForFunction(() => { const s = window.__KG.state(); return !s.introShowing && s.komalBat && s.komalBat.attached && s.komalBat.hand && s.komalBat.onKomal; }, null, { timeout: 20000 });
     await sleep(250);
     const clean = await page.evaluate(() => {
       const s = window.__KG.state();
@@ -159,17 +159,22 @@ function INSTRUMENT() {
         const cs = getComputedStyle(el);
         return { id, cls: el.classList.contains('kgGhost'), opacity: parseFloat(cs.opacity), visibility: cs.visibility };
       }).filter(Boolean);
-      const bat = document.getElementById('kgBat');
-      const batCs = bat ? getComputedStyle(bat) : null;
+      const pb = document.getElementById('kgBat');
+      const pbCs = pb ? getComputedStyle(pb) : null;
       const pr = document.getElementById('kgPrompt');
-      return { s, probe, bat: bat ? { opacity: parseFloat(batCs.opacity), visibility: batCs.visibility, display: batCs.display, parts: bat.querySelectorAll('path,rect,circle,line,polygon').length, text: bat.textContent.trim().length } : null, prompt: pr ? { on: pr.classList.contains('on'), text: pr.textContent } : null };
+      return { s, probe,
+        playerBat: pb ? { opacity: parseFloat(pbCs.opacity), visibility: pbCs.visibility, display: pbCs.display, parts: pb.querySelectorAll('path,rect,circle,line,polygon').length, text: pb.textContent.trim().length } : null,
+        playerBatVisible: !!(pb && parseFloat(pbCs.opacity) > 0.05 && pbCs.display !== 'none' && pbCs.visibility !== 'hidden'),
+        komalBat: s.komalBat || null,
+        prompt: pr ? { on: pr.classList.contains('on'), text: pr.textContent } : null };
     });
     const hiddenProbes = clean.probe.filter((p) => p.id !== 'tut');
     const allHidden = hiddenProbes.every((p) => p.opacity < 0.05);
     rec('clean screen hides center/status lines with opacity only', clean.s.ghosts >= 5 && allHidden && clean.prompt.on === false,
       `ghosts=${clean.s.ghosts} probes=${hiddenProbes.map((p) => p.id + ':' + p.opacity).join(',')}`);
-    rec('carried bat is visible during play', !!clean.bat && clean.bat.opacity >= 0.9 && clean.bat.parts > 0,
-      `opacity=${clean.bat ? clean.bat.opacity : 'none'} parts=${clean.bat ? clean.bat.parts : 0}`);
+    rec('bat is removed from player hand and attached to Komal right hand',
+      !clean.playerBatVisible && !clean.playerBat && clean.komalBat && clean.komalBat.attached && clean.komalBat.hand && clean.komalBat.onKomal && clean.komalBat.meshVisible,
+      `playerBat=${JSON.stringify(clean.playerBat)} komal=${JSON.stringify(clean.komalBat)}`);
     if (shots) await page.screenshot({ path: path.join(shotDir, 'granny-clean.png') });
 
     // 3. Audio routing
@@ -322,6 +327,28 @@ function INSTRUMENT() {
       return { opened, closedNow, modeAfter: window.__G.mode, panelOpenAfter: window.__KHP.status().panelOpen };
     });
     rec('Escape closing custom dialog does not toggle pause', escModal.skipped !== true && escModal.opened === true && escModal.closedNow === true && escModal.modeAfter === 'play' && escModal.panelOpenAfter === false, JSON.stringify(escModal));
+
+    // 6c. Komal swings the bat in her hand and damages the player
+    const batAttack = await page.evaluate(async () => {
+      const g = window.__G;
+      const mon = g && g.mon;
+      if (!g || !mon || !window.__KG || !mon.pos || typeof mon.set !== 'function') return { skipped: true, mode: g ? g.mode : null };
+      const prevGod = !!g.god;
+      const prevHp = g.p && typeof g.p.hp === 'number' ? g.p.hp : null;
+      const prevSwings = window.__KG.state().komalBat.swings;
+      g.god = false;
+      try { if (typeof mon.wake === 'function') mon.wake(); } catch (e) {}
+      const px = g.p.pos.x, pz = g.p.pos.z;
+      try { mon.pos.set(px, 0, pz + 0.85); mon.yaw = Math.PI; } catch (e) {}
+      try { mon.set('attack'); } catch (e) { try { mon.state = 'attack'; mon.t = 0; } catch (e2) {} }
+      await new Promise((r) => setTimeout(r, 1100));
+      const st = window.__KG.state();
+      const hpNow = g.p && typeof g.p.hp === 'number' ? g.p.hp : null;
+      const out = { prevHp, hpNow, swingsDelta: st.komalBat.swings - prevSwings, state: mon.state, mode: g.mode, attacking: st.komalBat.attacking, lastHit: st.komalBat.lastHit, damaged: hpNow !== null && prevHp !== null && hpNow < prevHp, dead: g.mode === 'dead' };
+      try { g.god = prevGod; } catch (e) {}
+      return out;
+    });
+    rec('Komal swings the hand-held bat and damages the player', batAttack.skipped !== true && batAttack.swingsDelta >= 1 && (batAttack.damaged || batAttack.dead), JSON.stringify(batAttack));
 
     // 7. Health
     const urlIssues = requests.filter((u) => !u.startsWith('file:') && !u.startsWith('data:') && !u.startsWith('blob:'));

@@ -177,30 +177,6 @@ function INSTRUMENT() {
       `playerBat=${JSON.stringify(clean.playerBat)} komal=${JSON.stringify(clean.komalBat)}`);
     if (shots) await page.screenshot({ path: path.join(shotDir, 'granny-clean.png') });
 
-    // 2b. Komal swings the bat in her hand and damages the player (live gameplay loop)
-    const batAttack = await page.evaluate(async () => {
-      const g = window.__G;
-      const mon = g && g.mon;
-      if (!g || !mon || !window.__KG || !mon.pos || typeof mon.set !== 'function') return { skipped: true, mode: g ? g.mode : null };
-      const prevGod = !!g.god;
-      const prevHp = g.p && typeof g.p.hp === 'number' ? g.p.hp : null;
-      const prevSwings = window.__KG.state().komalBat.swings;
-      const t0 = g.time;
-      g.god = false;
-      try { if (typeof mon.wake === 'function') mon.wake(); } catch (e) {}
-      const px = g.p.pos.x, pz = g.p.pos.z;
-      try { mon.pos.set(px, 0, pz + 0.85); mon.yaw = Math.PI; } catch (e) {}
-      try { mon.set('attack'); } catch (e) { try { mon.state = 'attack'; mon.t = 0; } catch (e2) {} }
-      const tStart = mon.t;
-      await new Promise((r) => setTimeout(r, 1100));
-      const st = window.__KG.state();
-      const hpNow = g.p && typeof g.p.hp === 'number' ? g.p.hp : null;
-      const out = { prevHp, hpNow, swingsDelta: st.komalBat.swings - prevSwings, state: mon.state, hitFlag: mon.hit, monT0: tStart, monT: mon.t, freeze: mon.freeze, hide: g.p.hide, dist: mon.dist, gameTimeDelta: +(g.time - t0).toFixed(3), mode: g.mode, attacking: st.komalBat.attacking, lastHit: st.komalBat.lastHit, damaged: hpNow !== null && prevHp !== null && hpNow < prevHp, dead: g.mode === 'dead' };
-      try { g.god = prevGod; } catch (e) {}
-      return out;
-    });
-    rec('Komal swings the hand-held bat and damages the player', batAttack.skipped !== true && batAttack.swingsDelta >= 1 && (batAttack.damaged || batAttack.dead), JSON.stringify(batAttack));
-
     // 3. Audio routing
     const audio = await page.evaluate(() => {
       const g = window.__G;
@@ -356,6 +332,36 @@ function INSTRUMENT() {
     const urlIssues = requests.filter((u) => !u.startsWith('file:') && !u.startsWith('data:') && !u.startsWith('blob:'));
     rec('offline: no external requests and no page JS errors', urlIssues.length === 0 && pageErrors.length === 0 && consoleErrors.length === 0,
       `net=${urlIssues.length} pageErrors=${pageErrors.length} consoleErrors=${consoleErrors.length}` + (pageErrors[0] ? ' :: ' + pageErrors[0] : '') + (consoleErrors[0] ? ' :: ' + consoleErrors[0] : ''));
+
+    // 8. Komal swings the bat in her hand and hits the player (end: death state is expected)
+    const batAttack = await page.evaluate(() => {
+      const g = window.__G;
+      const mon = g && g.mon;
+      if (!g || !mon || !window.__KG || !mon.pos || typeof mon.set !== 'function' || typeof mon.update !== 'function') return { skipped: true, mode: g ? g.mode : null };
+      const prevGod = !!g.god;
+      const prevHp = g.p && typeof g.p.hp === 'number' ? g.p.hp : null;
+      const prevSwings = window.__KG.state().komalBat.swings;
+      const freeze0 = mon.freeze;
+      const active0 = mon.active;
+      g.god = false;
+      if (g.p) g.p.hide = null;
+      try { if (typeof mon.wake === 'function') mon.wake(); } catch (e) {}
+      const px = g.p.pos.x, pz = g.p.pos.z;
+      try { mon.pos.set(px, 0, pz + 0.85); mon.yaw = Math.PI; } catch (e) {}
+      try { mon.set('attack'); } catch (e) { try { mon.state = 'attack'; mon.t = 0; } catch (e2) {} }
+      const tStart = mon.t;
+      let updateError = null;
+      try {
+        for (let i = 0; i < 32; i++) mon.update(0.05);
+      } catch (e) { updateError = String(e && e.stack || e); }
+      const st = window.__KG.state();
+      const hpNow = g.p && typeof g.p.hp === 'number' ? g.p.hp : null;
+      const out = { prevHp, hpNow, swingsDelta: st.komalBat.swings - prevSwings, state: mon.state, hitFlag: mon.hit, monT0: tStart, monT: +mon.t.toFixed(2), freeze0, freeze: mon.freeze, active0, active: mon.active, hide: g.p.hide, dist: mon.dist, mode: g.mode, attacking: st.komalBat.attacking, lastHit: st.komalBat.lastHit, batHand: !!(st.komalBat && st.komalBat.hand),
+        damaged: hpNow !== null && prevHp !== null && hpNow < prevHp, dead: g.mode === 'kill' || g.mode === 'dead', updateError };
+      try { g.god = prevGod; } catch (e) {}
+      return out;
+    });
+    rec('Komal swings the hand-held bat and damages the player', batAttack.skipped !== true && !batAttack.freeze0 && batAttack.batHand && batAttack.swingsDelta >= 1 && batAttack.damaged && batAttack.dead && !batAttack.updateError, JSON.stringify(batAttack));
   } catch (e) {
     rec('audit script completed', false, 'error: ' + String((e && e.stack) || e).slice(0, 1500));
   } finally {

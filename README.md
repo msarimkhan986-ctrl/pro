@@ -16,12 +16,12 @@ and enemy-coach upgrades. The Android app declares **zero permissions** and
 
 ## Download the verified Android APK
 
-[**Komal-Horror-5.6-debug.apk**](https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/Komal-Horror-5.6-debug.apk) — 3,858,190 bytes
+[**Komal-Horror-5.6-debug.apk**](https://github.com/msarimkhan986-ctrl/pro/releases/download/komal-horror-5.6-apk/Komal-Horror-5.6-debug.apk) — 3,862,674 bytes
 
-- Android app version: **5.6.4** (`versionCode 5`) — fresh rebuild on 2026-12-27 with the Granny-style Escape Layer
-- APK SHA-256: `a310a9ab7a20c796772788a4ee140c6ca9a8682bffd5bfb3b44e42d1aba3e4e2`
-- Embedded `assets/Komal-5.6.html` SHA-256: `c0240560bc275a660349eb1b023f1b8563a06a022d77b97d1f261f253b41d1c9`
-- CI run: [52136284265](https://github.com/msarimkhan986-ctrl/pro/actions/runs/52136284265) (commit `7835bb4`) — `build-apk` **PASS**; `emulator-audit` in progress at last check (its report asset will be replaced when the job finishes).
+- Android app version: **5.6.5** (`versionCode 6`) — fresh rebuild on 2026-12-28 with the Granny-style Escape Layer and Komal hand-held bat
+- APK SHA-256: `a07f619686dde44949fb034c4be57d5864586422789cd490a003be35651c4719`
+- Embedded `assets/Komal-5.6.html` SHA-256: `fa530068fd620e1809f545f5cd524506fcd9f1a8e19ac2cbf07afbf57c9786ae`
+- CI run: [52304599217](https://github.com/msarimkhan986-ctrl/pro/actions/runs/52304599217) (commit `0edd573`) — `build-apk` **PASS**; `emulator-audit` **PASS** (`ANDROID AUDIT RESULT: ALL PASSED`).
 - Granny-layer browser audit: **PASS** — `node tools/audit-granny.cjs` (offline: no external requests, no page errors; intro, clean-screen layer, Komal-only audio, carrying/chase and all escape routes checked).
 - Earlier full browser audit: **AUDIT RESULT: ALL PASSED — 0 failing checks** (revision 36, `node tools/audit-browser.cjs` on Definitive Edition 2.9.1 HTML).
 - Release page: [komal-horror-5.6-apk](https://github.com/msarimkhan986-ctrl/pro/releases/tag/komal-horror-5.6-apk)

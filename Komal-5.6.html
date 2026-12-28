@@ -11502,6 +11502,7 @@ three/build/three.module.js:
 
 
 
+
 <!-- KOMAL-GRANNY-ESCAPE-START -->
 <script id="komal-granny-layer">
 /*
@@ -11511,7 +11512,7 @@ three/build/three.module.js:
  *  - sleeping / wake-up intro with Komal voice line "I see you"
  *  - four Granny-style escapes: Car, Main Door, Helicopter, Hot-Air Balloon
  *  - 2 collectible parts per escape (8 glowing pickups)
- *  - first-person carried bat (bob + swing on interaction)
+ *  - Komal-held 3D bat (attached to her right hand, swings when she attacks)
  *  - clean screen (center/status text lines hidden with opacity only)
  *  - Komal-only audio: rain/thunder/lightning/weather/ambient music muted,
  *    Komal voice line via offline SpeechSynthesis + eerie WebAudio fallback
@@ -11580,9 +11581,6 @@ three/build/three.module.js:
 #kgWin button#kgStay{background:rgba(20,18,20,.76);color:#d9cdbf}
 #kgWin button:active{transform:translateY(1px)}
 @media (max-height:430px){#kgWin{padding:8px}#kgLeaf{padding:12px 14px 10px;border-radius:12px}#kgWin .kgKick{font-size:9px;line-height:1.1}#kgWin h1{margin:2px 0 4px;font-size:21px;line-height:1}#kgWin p{margin:0 0 3px;font-size:11.5px;line-height:1.3}#kgWinStats{margin:6px 0 8px;font-size:11px;line-height:1.2}#kgWin button{min-height:34px;padding:8px 12px;font-size:11px}}
-#kgBat{position:fixed;right:-16px;bottom:-118px;width:max(92px,min(17vw,150px));height:auto;z-index:115;pointer-events:none;opacity:0;transform-origin:62% 94%;transform:translate3d(0,0,0) rotate(15deg);transition:none}
-body.kg-batOn #kgBat{opacity:.96}
-body.kg-batOn.kg-swing #kgBat{transform:translate3d(-22px,-13px,0) rotate(-20deg)}
 #kgSleep,#kgPrompt,#kgUse,#kgVoice,#kgWin,#kgFade,#kgFadeTxt{box-sizing:border-box}
 .kgGhost{opacity:0!important;pointer-events:none!important}
 `;
@@ -11596,7 +11594,10 @@ body.kg-batOn.kg-swing #kgBat{transform:translate3d(-22px,-13px,0) rotate(-20deg
     lockGuard: false,
     introShowing: false, introHideAt: 0, introChecked: false, introStretched: false,
     lastVoiceAt: -99999, lastSeeAt: -99999, voiceHideAt: 0, lastTickAt: 0,
-    ghostLast: 0, playingClass: null, batClass: null, lastSeqEnd: 0,
+    ghostLast: 0, playingClass: null, lastSeqEnd: 0,
+    batMon: null, komalBat: null, komalBatPivot: null, batSwings: 0,
+    batAttackActive: false, batHitClaimed: false, lastBatAttack: 0, lastBatHit: 0,
+    lastPlayerHp: null, lastHitAt: 0,
     weatherMuted: false
   };
 
@@ -11652,22 +11653,6 @@ body.kg-batOn.kg-swing #kgBat{transform:translate3d(-22px,-13px,0) rotate(-20deg
       '<div id="kgPrompt" role="status"></div>',
       '<button id="kgUse" type="button" aria-label="Use">USE</button>',
       '<div id="kgVoice" role="status"></div>',
-      '<svg id="kgBat" viewBox="0 0 90 300" aria-hidden="true">',
-        '<defs>',
-          '<linearGradient id="kgWood" x1="0" x2="1" y1="0" y2="0">',
-            '<stop offset="0" stop-color="#5a3518"/><stop offset=".42" stop-color="#b07a3f"/>',
-            '<stop offset=".68" stop-color="#8a5a2a"/><stop offset="1" stop-color="#3f2410"/>',
-          '</linearGradient>',
-          '<linearGradient id="kgGrip" x1="0" x2="1" y1="0" y2="0">',
-            '<stop offset="0" stop-color="#151312"/><stop offset=".5" stop-color="#3a3330"/><stop offset="1" stop-color="#111"/>',
-          '</linearGradient>',
-        '</defs>',
-        '<path d="M39 296 L35 160 C24 126 20 78 30 36 C35 10 55 10 60 36 C70 78 66 126 55 160 L51 296 Z" fill="url(#kgWood)" stroke="#2d1a0c" stroke-width="2"/>',
-        '<path d="M36 288 L44 288 L47 194 L39 194 Z" fill="url(#kgGrip)"/>',
-        '<path d="M37 252 L47 252 M38 238 L48 238 M38 224 L49 224 M39 210 L50 210" stroke="#6d5c50" stroke-width="3" opacity=".75"/>',
-        '<ellipse cx="45" cy="295" rx="13" ry="6" fill="#23160d"/>',
-        '<path d="M31 70 C38 52 56 52 61 72" fill="none" stroke="#e0a866" stroke-width="3" opacity=".45"/>',
-      '</svg>',
       '<div id="kgWin" aria-hidden="true">',
         '<div id="kgLeaf">',
           '<div class="kgKick">ESCAPED RAUNAQ MAHAL</div>',
@@ -12019,6 +12004,94 @@ body.kg-batOn.kg-swing #kgBat{transform:translate3d(-22px,-13px,0) rotate(-20deg
     return true;
   }
 
+  function detachKomalBat() {
+    if (S.komalBatPivot) {
+      try { if (S.komalBatPivot.parent) S.komalBatPivot.parent.remove(S.komalBatPivot); } catch (e) {}
+    }
+    if (S.komalBat && S.komalBat.geometry && S.komalBat.geometry.dispose) {
+      try { S.komalBat.geometry.dispose(); } catch (e) {}
+    }
+    S.komalBat = null;
+    S.komalBatPivot = null;
+    S.batMon = null;
+    S.batAttackActive = false;
+    S.batHitClaimed = false;
+  }
+
+  function animateKomalBat(mon) {
+    var pivot = S.komalBatPivot;
+    if (!pivot || S.batMon !== mon) return;
+    var st = String(mon.state || '');
+    var attacking = st === 'attack';
+    var k = 0;
+    if (attacking) {
+      k = clamp((Number(mon.t) || 0) / 0.95, 0, 1);
+      if (!S.batAttackActive) {
+        S.batAttackActive = true;
+        S.batSwings++;
+        S.lastBatAttack = performance.now();
+      }
+      if (mon.hit && !S.batHitClaimed) {
+        S.batHitClaimed = true;
+        S.lastBatHit = performance.now();
+      }
+    } else {
+      S.batAttackActive = false;
+      S.batHitClaimed = false;
+    }
+    var reach = mon.pose && typeof mon.pose.reach === 'number' ? mon.pose.reach : 0;
+    var swing = attacking ? Math.sin(k * Math.PI) : 0;
+    var alert = st === 'chase' || st === 'alert' || st === 'investigate' || st === 'search' ? 0.12 : 0;
+    pivot.rotation.x = 0.06 - reach * 1.05 - swing * 1.35;
+    pivot.rotation.z = 0.18 - swing * 0.42;
+    pivot.rotation.y = 0.04 + Math.sin((Number(mon.phase) || 0) * 1.1 + (Number(mon.t) || 0) * 3.1) * alert * 0.4;
+    pivot.position.y = 0.03;
+  }
+
+  function attachKomalBat(g) {
+    var mon = g && g.mon;
+    if (!mon || !mon.bones || !mon.bones.handR) return false;
+    if (S.batMon === mon && S.komalBatPivot && S.komalBatPivot.parent === mon.bones.handR) return true;
+    detachKomalBat();
+    var P = S.template || findTemplate(g);
+    if (!P) return false;
+    var bat = buildMerged(P, [
+      [.07, .30, .07, 0, -.09, 0, 0x3b2412],
+      [.09, .16, .09, 0, .14, 0, 0x7b4b22],
+      [.13, .22, .13, 0, .32, 0, 0xa06a32],
+      [.18, .50, .18, 0, .68, 0, 0xb57a3c],
+      [.11, .05, .11, 0, .95, 0, 0xd49a56]
+    ]);
+    if (!bat) return false;
+    var pivot = newGroup(P) || bat;
+    if (pivot !== bat) {
+      try { pivot.add(bat); } catch (e) { pivot = bat; }
+    }
+    try {
+      pivot.position.set(0, 0.03, 0);
+      pivot.rotation.set(0.06, 0.04, 0.18);
+      mon.bones.handR.add(pivot);
+      bat.castShadow = false;
+      bat.receiveShadow = false;
+    } catch (e) {
+      S.lastFail = 'bat-attach:' + e;
+      return false;
+    }
+    S.komalBat = bat;
+    S.komalBatPivot = pivot;
+    S.batMon = mon;
+    if (!mon.__kgBatHooked && typeof mon.animate === 'function') {
+      var origAnimate = mon.animate;
+      mon.animate = function () {
+        var out = origAnimate.apply(this, arguments);
+        try { animateKomalBat(this); } catch (e) { S.lastFail = 'bat-animate:' + e; }
+        return out;
+      };
+      mon.__kgBatHooked = true;
+    }
+    return true;
+  }
+
   function weatherRe() { return /rain|thunder|lightning|storm|wind|ambient|weather|electric|generator|buzz|zap|spark|music|lullaby|tanpura|drone|dread/i; }
 
   function patchAudio(g) {
@@ -12254,10 +12327,7 @@ body.kg-batOn.kg-swing #kgBat{transform:translate3d(-22px,-13px,0) rotate(-20deg
   }
 
   function batSwing() {
-    var b = document.body;
-    if (!b) return;
-    b.classList.add('kg-swing');
-    window.setTimeout(function () { b.classList.remove('kg-swing'); }, 300);
+    // Komal now carries the only bat; player interactions do not swing a weapon.
   }
 
   function useTarget() {
@@ -12522,11 +12592,6 @@ body.kg-batOn.kg-swing #kgBat{transform:translate3d(-22px,-13px,0) rotate(-20deg
       S.playingClass = play;
       if (document.body) document.body.classList.toggle('kg-playing', play);
     }
-    var batOn = !!(play && !S.introShowing && !S.won && !S.seq);
-    if (batOn !== S.batClass) {
-      S.batClass = batOn;
-      if (document.body) document.body.classList.toggle('kg-batOn', batOn);
-    }
   }
 
   function tick() {
@@ -12546,6 +12611,7 @@ body.kg-batOn.kg-swing #kgBat{transform:translate3d(-22px,-13px,0) rotate(-20deg
       if (window.console && console.info) console.info('[KG] ready ' + VERSION);
     }
     updateBodyClasses(g);
+    try { if (g.mon) attachKomalBat(g); } catch (e) { S.lastFail = 'bat:' + e; }
 
     // Intro wake-up once per app session, when play starts.
     if (g.mode === 'play' && !S.introChecked) {
@@ -12594,6 +12660,9 @@ body.kg-batOn.kg-swing #kgBat{transform:translate3d(-22px,-13px,0) rotate(-20deg
     if (g.mode === 'play' && !S.seq && !S.won) {
       var mon = g.mon;
       var ppos = g.p && g.p.pos;
+      var hpNow = g.p && typeof g.p.hp === 'number' ? g.p.hp : null;
+      if (hpNow !== null && S.lastPlayerHp !== null && hpNow < S.lastPlayerHp) S.lastHitAt = now;
+      S.lastPlayerHp = hpNow;
       if (mon && ppos && mon.pos) {
         var dx = (mon.pos.x || 0) - ppos.x;
         var dz = (mon.pos.z || 0) - ppos.z;
@@ -12656,7 +12725,21 @@ body.kg-batOn.kg-swing #kgBat{transform:translate3d(-22px,-13px,0) rotate(-20deg
         sfxWrapped: !!(S.g && S.g.sfx && S.g.sfx.__kg),
         playWrapped: !!(S.g && S.g.A && S.g.A.play && S.g.A.play.__kg)
       },
-      batOn: !!(document.body && document.body.classList.contains('kg-batOn')),
+      batOn: false,
+      playerBat: false,
+      komalBat: {
+        attached: !!(S.komalBat && S.komalBat.parent),
+        onKomal: !!(S.batMon && S.g && S.batMon === S.g.mon),
+        hand: !!(S.komalBatPivot && S.batMon && S.batMon.bones && S.batMon.bones.handR && S.komalBatPivot.parent === S.batMon.bones.handR),
+        visible: !!(S.komalBat && S.komalBat.visible && S.batMon && S.batMon.root && S.batMon.root.visible),
+        meshVisible: !!(S.komalBat && S.komalBat.visible),
+        swings: S.batSwings,
+        swinging: !!(S.lastBatAttack && performance.now() - S.lastBatAttack < 450),
+        attacking: !!(S.batMon && String(S.batMon.state || '') === 'attack'),
+        lastHit: S.lastBatHit || 0
+      },
+      playerHp: (S.g && S.g.p && typeof S.g.p.hp === 'number') ? S.g.p.hp : null,
+      lastHitAt: S.lastHitAt || 0,
       voiceCount: S.lastVoiceAt > 0 ? 1 : 0,
       stats: readStats(),
       lastFail: S.lastFail

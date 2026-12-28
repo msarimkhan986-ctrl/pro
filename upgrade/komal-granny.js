@@ -987,7 +987,9 @@
     if (win) { win.classList.add('on'); win.setAttribute('aria-hidden', 'false'); }
     if (g) {
       g.god = true;
-      if (g.mon) { S.prevFreeze = g.mon.freeze; g.mon.freeze = true; }
+      // Keep the freeze that startSequence applied; do not overwrite S.prevFreeze here,
+      // otherwise closeWin() restores freeze=true and Komal stays frozen forever.
+      if (g.mon) g.mon.freeze = true;
     }
     document.body.classList.remove('kg-batOn');
     batSwing();

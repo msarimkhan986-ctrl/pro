@@ -177,6 +177,30 @@ function INSTRUMENT() {
       `playerBat=${JSON.stringify(clean.playerBat)} komal=${JSON.stringify(clean.komalBat)}`);
     if (shots) await page.screenshot({ path: path.join(shotDir, 'granny-clean.png') });
 
+    // 2b. Komal swings the bat in her hand and damages the player (live gameplay loop)
+    const batAttack = await page.evaluate(async () => {
+      const g = window.__G;
+      const mon = g && g.mon;
+      if (!g || !mon || !window.__KG || !mon.pos || typeof mon.set !== 'function') return { skipped: true, mode: g ? g.mode : null };
+      const prevGod = !!g.god;
+      const prevHp = g.p && typeof g.p.hp === 'number' ? g.p.hp : null;
+      const prevSwings = window.__KG.state().komalBat.swings;
+      const t0 = g.time;
+      g.god = false;
+      try { if (typeof mon.wake === 'function') mon.wake(); } catch (e) {}
+      const px = g.p.pos.x, pz = g.p.pos.z;
+      try { mon.pos.set(px, 0, pz + 0.85); mon.yaw = Math.PI; } catch (e) {}
+      try { mon.set('attack'); } catch (e) { try { mon.state = 'attack'; mon.t = 0; } catch (e2) {} }
+      const tStart = mon.t;
+      await new Promise((r) => setTimeout(r, 1100));
+      const st = window.__KG.state();
+      const hpNow = g.p && typeof g.p.hp === 'number' ? g.p.hp : null;
+      const out = { prevHp, hpNow, swingsDelta: st.komalBat.swings - prevSwings, state: mon.state, hitFlag: mon.hit, monT0: tStart, monT: mon.t, freeze: mon.freeze, hide: g.p.hide, dist: mon.dist, gameTimeDelta: +(g.time - t0).toFixed(3), mode: g.mode, attacking: st.komalBat.attacking, lastHit: st.komalBat.lastHit, damaged: hpNow !== null && prevHp !== null && hpNow < prevHp, dead: g.mode === 'dead' };
+      try { g.god = prevGod; } catch (e) {}
+      return out;
+    });
+    rec('Komal swings the hand-held bat and damages the player', batAttack.skipped !== true && batAttack.swingsDelta >= 1 && (batAttack.damaged || batAttack.dead), JSON.stringify(batAttack));
+
     // 3. Audio routing
     const audio = await page.evaluate(() => {
       const g = window.__G;
@@ -327,28 +351,6 @@ function INSTRUMENT() {
       return { opened, closedNow, modeAfter: window.__G.mode, panelOpenAfter: window.__KHP.status().panelOpen };
     });
     rec('Escape closing custom dialog does not toggle pause', escModal.skipped !== true && escModal.opened === true && escModal.closedNow === true && escModal.modeAfter === 'play' && escModal.panelOpenAfter === false, JSON.stringify(escModal));
-
-    // 6c. Komal swings the bat in her hand and damages the player
-    const batAttack = await page.evaluate(async () => {
-      const g = window.__G;
-      const mon = g && g.mon;
-      if (!g || !mon || !window.__KG || !mon.pos || typeof mon.set !== 'function') return { skipped: true, mode: g ? g.mode : null };
-      const prevGod = !!g.god;
-      const prevHp = g.p && typeof g.p.hp === 'number' ? g.p.hp : null;
-      const prevSwings = window.__KG.state().komalBat.swings;
-      g.god = false;
-      try { if (typeof mon.wake === 'function') mon.wake(); } catch (e) {}
-      const px = g.p.pos.x, pz = g.p.pos.z;
-      try { mon.pos.set(px, 0, pz + 0.85); mon.yaw = Math.PI; } catch (e) {}
-      try { mon.set('attack'); } catch (e) { try { mon.state = 'attack'; mon.t = 0; } catch (e2) {} }
-      await new Promise((r) => setTimeout(r, 1100));
-      const st = window.__KG.state();
-      const hpNow = g.p && typeof g.p.hp === 'number' ? g.p.hp : null;
-      const out = { prevHp, hpNow, swingsDelta: st.komalBat.swings - prevSwings, state: mon.state, mode: g.mode, attacking: st.komalBat.attacking, lastHit: st.komalBat.lastHit, damaged: hpNow !== null && prevHp !== null && hpNow < prevHp, dead: g.mode === 'dead' };
-      try { g.god = prevGod; } catch (e) {}
-      return out;
-    });
-    rec('Komal swings the hand-held bat and damages the player', batAttack.skipped !== true && batAttack.swingsDelta >= 1 && (batAttack.damaged || batAttack.dead), JSON.stringify(batAttack));
 
     // 7. Health
     const urlIssues = requests.filter((u) => !u.startsWith('file:') && !u.startsWith('data:') && !u.startsWith('blob:'));

@@ -746,7 +746,8 @@
     var changed = false;
     try {
       if (!g.flags) g.flags = {};
-      if (!g.flags.flash) { g.flags.flash = true; changed = true; }
+      if (!g.flags.flash) { g.flags.flash = 1; changed = true; }
+      if (!g.p.flash) { g.p.flash = true; changed = true; }
       if (typeof g.p.batt === 'number' && g.p.batt <= 0) { g.p.batt = 1; changed = true; }
       if (typeof g.batt === 'number' && g.batt <= 0) { g.batt = 1; changed = true; }
     } catch (e) {}
@@ -816,13 +817,17 @@
     var t = null;
     try { t = g.tgt(); } catch (e) { return null; }
     if (!t || typeof t !== 'object') return null;
-    var isGate = (typeof t.t === 'string' && /^[dDgMS]$/.test(t.t)) || typeof t.lock === 'string';
+    var q = t.q || null;
+    var lock = (q && typeof q.lock === 'string' && q.lock) || (typeof t.lock === 'string' && t.lock) || '';
+    var isDoorTarget = !!(t.door && q) || !!(q && /^door_/.test(String(t.id || '')));
+    var isGateNamed = !!(t.id && /gate/i.test(String(t.id)));
+    var isGate = isDoorTarget || isGateNamed || !!(typeof t.t === 'string' && /^[dDgMS]$/.test(t.t));
     if (!isGate) return null;
-    var locked = typeof t.lock === 'string' && t.lock.length > 0;
-    var name = (locked && GATE_NAMES[t.lock]) || (t.n && String(t.n)) || (t.name && String(t.name)) || 'Gate';
+    var locked = lock.length > 0;
+    var name = (locked && GATE_NAMES[lock]) || (q && GATE_NAMES[q.lock]) || (t.n && String(t.n)) || (t.name && String(t.name)) || 'Gate';
     var key = isTouch() ? 'USE' : 'E';
-    var text = locked ? 'GATE LOCKED — ' + name + ' locked hai · ' + key : name + ' — Open · ' + key;
-    return { ref: t, locked: locked, name: name, lock: locked ? t.lock : '', text: text };
+    var text = locked ? 'GATE LOCKED — ' + name + ' locked hai' + (g.inv && g.inv.key && lock === 'sec' ? ' — Chaabi use karo' : ' — key dhundo') + ' · ' + key : name + ' — GATE OPEN · ' + key;
+    return { ref: t, door: q, locked: locked, name: name, lock: lock, text: text };
   }
 
   function currentNotice() {
@@ -874,14 +879,22 @@
       preventDefault: function () {}, stopPropagation: function () {}, stopImmediatePropagation: function () {}
     };
     try { window.__komalKey(ev); } catch (e) {}
-    if (wasLocked) {
-      window.setTimeout(function () {
-        var t = gate && gate.ref;
-        if (t && typeof t.lock === 'string' && t.lock) {
-          setNotice('GATE LOCKED — ' + (gate.name || 'Gate') + ' locked hai — key ya required item find karo.', 2200);
+    try {
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'e', code: 'KeyE', keyCode: 69, which: 69, bubbles: true, cancelable: true }));
+    } catch (e) {}
+    window.setTimeout(function () {
+      if (wasLocked) {
+        var q = gate && gate.door;
+        var lockNow = (q && q.lock) || (gate && gate.lock) || '';
+        if (lockNow || (g.mode === 'play' && gate && gate.locked)) {
+          setNotice('GATE LOCKED — ' + ((gate && gate.name) || 'Gate') + ' locked hai — key ya required item find karo.', 2200);
         }
-      }, 180);
-    }
+      } else if (g.mode === 'play') {
+        setNotice(((gate && gate.name) || 'Gate') + ' — GATE OPEN', 1500);
+      }
+      S.promptKey = '';
+      updatePrompt();
+    }, 180);
     return true;
   }
 
@@ -1226,6 +1239,7 @@
         S.target = null;
       }
       S.baseGate = (!S.target && !S.seq && !S.won) ? baseGateInfo(g) : null;
+      if (S.baseGate && S.baseGate.locked) S.promptLocked = true;
       updatePrompt();
     } else {
       S.target = null;
@@ -1293,7 +1307,7 @@
       inventory: inv, pickups: pk, routes: routes,
       target: S.target ? { type: S.target.type, id: S.target.id } : null,
       baseGate: S.baseGate ? { locked: S.baseGate.locked, name: S.baseGate.name, lock: S.baseGate.lock } : null,
-      startLight: !!(S.g && S.g.flags && S.g.flags.flash),
+      startLight: !!(S.g && S.g.p && S.g.p.flash && S.g.flags && S.g.flags.flash),
       prompt: ($('kgPrompt') && $('kgPrompt').textContent) || '',
       promptShown: !!($('kgPrompt') && $('kgPrompt').classList.contains('on')),
       ghosts: ghosts,

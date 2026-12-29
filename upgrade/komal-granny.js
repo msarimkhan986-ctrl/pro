@@ -17,7 +17,7 @@
   'use strict';
   if (window.__KG && window.__KG.version) return;
 
-  var VERSION = '3.2.0';
+  var VERSION = '3.3.0';
   var SEEN_KEY = 'komal-granny-intro-seen-v1';
   var STATS_KEY = 'komal-granny-escapes-v1';
 
@@ -48,6 +48,7 @@
 #kgPrompt.on{opacity:1}
 #kgPrompt.kgNotice{color:#ffd166;border-color:rgba(255,209,102,.46)}
 #kgPrompt.kgReady{color:#ffe9b8;border-color:rgba(255,209,102,.58);background:rgba(24,10,6,.82)}
+#kgPrompt.kgLocked{color:#ffb3a1;border-color:rgba(255,92,72,.7);background:rgba(34,8,7,.88);font-weight:700}
 #kgUse{position:fixed;right:24px;bottom:136px;z-index:9300;display:none;align-items:center;justify-content:center;width:62px;height:62px;border-radius:50%;border:2px solid rgba(255,220,160,.5);background:rgba(14,10,10,.72);color:#ffe6bd;font:700 13px/1 "Segoe UI",Roboto,sans-serif;letter-spacing:.06em;box-shadow:0 6px 22px rgba(0,0,0,.55);touch-action:none;user-select:none;-webkit-user-select:none}
 #kgUse.on{display:flex}
 @media (pointer:coarse),(max-width:820px){
@@ -91,7 +92,7 @@
     batMon: null, komalBat: null, komalBatPivot: null, batSwings: 0,
     batAttackActive: false, batHitClaimed: false, lastBatAttack: 0, lastBatHit: 0,
     lastPlayerHp: null, lastHitAt: 0,
-    weatherMuted: false
+    weatherMuted: false, baseGate: null, prevMode: '', startLightDone: false
   };
 
   var ITEM_DEFS = {
@@ -108,13 +109,18 @@
   var ROUTE_DEFS = [
     { id: 'car', title: 'CAR ESCAPE', short: 'Car Escape', action: 'Starting the car and smashing through the yard…', pos: [82.0, 0, 23.2],
       items: ['carKey', 'fuel'], color: 0xa31f1f },
-    { id: 'door', title: 'MAIN DOOR ESCAPE', short: 'Main Door Escape', action: 'Unlocking the main door and escaping the haveli…', pos: [90.0, 0, 6.55],
+    { id: 'door', title: 'MAIN GATE ESCAPE', short: 'Main Gate', action: 'Unlocking the main gate and escaping the haveli…', pos: [90.0, 0, 6.55],
       items: ['doorKey', 'boltCutter'], color: 0xc29b4a },
     { id: 'heli', title: 'HELICOPTER ESCAPE', short: 'Helicopter Escape', action: 'Igniting the rotors and lifting off…', pos: [97.8, 0, 23.5],
       items: ['helKey', 'rotorBlade'], color: 0x7fa7c4 },
     { id: 'balloon', title: 'BALLOON ESCAPE', short: 'Hot-Air Balloon Escape', action: 'Igniting the burner and rising over the haveli…', pos: [98.2, 0, 18.2],
       items: ['balloonRope', 'burner'], color: 0xc23c3c }
   ];
+
+  var GATE_NAMES = {
+    sec: 'Main Gate', kothri: 'Secret Room Gate', hall: 'Barred Gate', secret: 'Cupboard Door',
+    rust: 'Rusty Gate', lab: 'Laboratory Door', tunnel: 'Tunnel Exit Gate', sh: 'Shutter Gate'
+  };
 
   function $(id) { return document.getElementById(id); }
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
@@ -735,6 +741,22 @@
     S.lastSeeAt = performance.now() - 9000;
   }
 
+  function ensureStartLight(g) {
+    if (!g || g.mode !== 'play' || !g.p) return false;
+    var changed = false;
+    try {
+      if (!g.flags) g.flags = {};
+      if (!g.flags.flash) { g.flags.flash = true; changed = true; }
+      if (typeof g.p.batt === 'number' && g.p.batt <= 0) { g.p.batt = 1; changed = true; }
+      if (typeof g.batt === 'number' && g.batt <= 0) { g.batt = 1; changed = true; }
+    } catch (e) {}
+    if (!S.startLightDone) {
+      S.startLightDone = true;
+      if (!S.introShowing && !S.seq && !S.won) setNotice('Torch light ON — press F / Torch button to toggle', 2200);
+    }
+    return changed || S.startLightDone;
+  }
+
   function hideIntro() {
     if (!S.introShowing) return;
     S.introShowing = false;
@@ -785,8 +807,22 @@
     }
     var route = t.ref;
     var miss = missingFor(route);
-    if (miss.length) return route.short + ' — missing ' + miss.join(', ') + '  ·  ' + key;
-    return route.short + ' — ESCAPE NOW  ·  ' + key;
+    if (miss.length) return 'GATE LOCKED — ' + route.short + ' · Need: ' + miss.join(', ') + '  ·  ' + key;
+    return route.short + ' — GATE OPEN — ESCAPE NOW  ·  ' + key;
+  }
+
+  function baseGateInfo(g) {
+    if (!g || g.mode !== 'play' || typeof g.tgt !== 'function') return null;
+    var t = null;
+    try { t = g.tgt(); } catch (e) { return null; }
+    if (!t || typeof t !== 'object') return null;
+    var isGate = (typeof t.t === 'string' && /^[dDgMS]$/.test(t.t)) || typeof t.lock === 'string';
+    if (!isGate) return null;
+    var locked = typeof t.lock === 'string' && t.lock.length > 0;
+    var name = (locked && GATE_NAMES[t.lock]) || (t.n && String(t.n)) || (t.name && String(t.name)) || 'Gate';
+    var key = isTouch() ? 'USE' : 'E';
+    var text = locked ? 'GATE LOCKED — ' + name + ' locked hai · ' + key : name + ' — Open · ' + key;
+    return { ref: t, locked: locked, name: name, lock: locked ? t.lock : '', text: text };
   }
 
   function currentNotice() {
@@ -800,16 +836,20 @@
     var use = $('kgUse');
     if (!pr) return;
     var notice = currentNotice();
-    var text = notice || promptFor(S.target);
-    var key = text + '|' + (notice ? 'n' : 'p') + '|' + (S.target && S.target.type === 'route' && S.target.ref && missingFor(S.target.ref).length === 0 ? 'r' : '');
+    var gate = (!notice && !S.target) ? S.baseGate : null;
+    var text = notice || promptFor(S.target) || (gate ? gate.text : '');
+    var routeReady = !notice && !!S.target && S.target.type === 'route' && missingFor(S.target.ref).length === 0;
+    var gateOpen = !notice && !!gate && !gate.locked;
+    var key = text + '|' + (notice ? 'n' : 'p') + '|' + (routeReady ? 'r' : '') + '|' + (gate && gate.locked ? 'l' : '');
     if (key !== S.promptKey) {
       S.promptKey = key;
       pr.textContent = text || '';
       pr.classList.toggle('on', !!text);
-      pr.classList.toggle('kgNotice', !!notice && !(/ESCAPE NOW/.test(text)));
-      pr.classList.toggle('kgReady', !notice && !!S.target && S.target.type === 'route' && missingFor(S.target.ref).length === 0);
+      pr.classList.toggle('kgNotice', (!!notice && !(/ESCAPE NOW|GATE OPEN/.test(text))) || (!!gate && gate.locked));
+      pr.classList.toggle('kgReady', routeReady || gateOpen);
+      pr.classList.toggle('kgLocked', !!gate && gate.locked);
     }
-    if (use) use.classList.toggle('on', !!S.target && !S.seq && !S.won && !S.introShowing && S.g && S.g.mode === 'play');
+    if (use) use.classList.toggle('on', (!!S.target || !!gate) && !S.seq && !S.won && !S.introShowing && S.g && S.g.mode === 'play');
   }
 
   function setNotice(text, ms) {
@@ -823,12 +863,37 @@
     // Komal now carries the only bat; player interactions do not swing a weapon.
   }
 
+  function interactBaseGate() {
+    var g = S.g;
+    if (!g || g.mode !== 'play' || !window.__komalKey) return false;
+    var gate = S.baseGate;
+    var wasLocked = !!(gate && gate.locked);
+    var ev = {
+      code: 'KeyE', key: 'e', keyCode: 69, which: 69, target: window, repeat: false,
+      ctrlKey: false, metaKey: false, altKey: false,
+      preventDefault: function () {}, stopPropagation: function () {}, stopImmediatePropagation: function () {}
+    };
+    try { window.__komalKey(ev); } catch (e) {}
+    if (wasLocked) {
+      window.setTimeout(function () {
+        var t = gate && gate.ref;
+        if (t && typeof t.lock === 'string' && t.lock) {
+          setNotice('GATE LOCKED — ' + (gate.name || 'Gate') + ' locked hai — key ya required item find karo.', 2200);
+        }
+      }, 180);
+    }
+    return true;
+  }
+
   function useTarget() {
     var g = S.g;
     if (!g || g.mode !== 'play' || S.seq || S.won || S.introShowing) return false;
     if (!S.target) S.target = targetOf(g.p.pos.x, g.p.pos.z, g);
     var t = S.target;
-    if (!t) return false;
+    if (!t) {
+      if (S.baseGate) return interactBaseGate();
+      return false;
+    }
     batSwing();
     if (t.type === 'pickup') {
       var p = t.ref;
@@ -856,7 +921,7 @@
       if (route.used) return false;
       var miss = missingFor(route);
       if (miss.length) {
-        setNotice('Need: ' + miss.join(', '), 1800);
+        setNotice('GATE LOCKED — ' + route.short + ' · Need: ' + miss.join(', '), 2200);
         return false;
       }
       startSequence(route);
@@ -1067,11 +1132,19 @@
       schedulePauseFallback();
     }
     if (S.seq || S.won || S.introShowing) return;
-    if (!S.g || S.g.mode !== 'play' || !S.target) return;
+    if (!S.g || S.g.mode !== 'play') return;
     var isUse = e.code === 'KeyE' || e.key === 'e' || e.key === 'E' || e.key === 'Enter';
     if (!isUse || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     var tag = (document.activeElement && document.activeElement.tagName || '').toUpperCase();
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (!S.target) {
+      if (S.baseGate) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        interactBaseGate();
+      }
+      return;
+    }
     e.preventDefault();
     e.stopImmediatePropagation();
     useTarget();
@@ -1126,6 +1199,14 @@
       return;
     }
 
+    // Starting torch: whenever a new run enters play (not pause/menu resume).
+    if (S.prevMode !== g.mode) {
+      var enteredPlay = g.mode === 'play' && S.prevMode !== 'pause' && S.prevMode !== 'inv' &&
+        S.prevMode !== 'map' && S.prevMode !== 'note' && S.prevMode !== 'pad' && S.prevMode !== 'cctv';
+      S.prevMode = g.mode;
+      if (enteredPlay) ensureStartLight(g);
+    }
+
     // Clean screen: ghost HUD/center text once every 1.5s.
     if (now - S.ghostLast > 1500) {
       S.ghostLast = now;
@@ -1144,9 +1225,11 @@
       } else {
         S.target = null;
       }
+      S.baseGate = (!S.target && !S.seq && !S.won) ? baseGateInfo(g) : null;
       updatePrompt();
     } else {
       S.target = null;
+      S.baseGate = null;
       updatePrompt();
     }
 
@@ -1209,6 +1292,8 @@
       won: S.won, sequence: S.seq ? S.seq.route.id : null,
       inventory: inv, pickups: pk, routes: routes,
       target: S.target ? { type: S.target.type, id: S.target.id } : null,
+      baseGate: S.baseGate ? { locked: S.baseGate.locked, name: S.baseGate.name, lock: S.baseGate.lock } : null,
+      startLight: !!(S.g && S.g.flags && S.g.flags.flash),
       prompt: ($('kgPrompt') && $('kgPrompt').textContent) || '',
       promptShown: !!($('kgPrompt') && $('kgPrompt').classList.contains('on')),
       ghosts: ghosts,
@@ -1245,6 +1330,7 @@
     version: VERSION,
     state: state,
     interact: useTarget,
+    startLight: function () { return ensureStartLight(S.g); },
     dismissIntro: hideIntro,
     closeWin: closeWin,
     sayKomal: sayKomal,

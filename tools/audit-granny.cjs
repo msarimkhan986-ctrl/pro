@@ -131,6 +131,12 @@ function INSTRUMENT() {
     await sleep(450);
     st = await page.evaluate(() => window.__KG.state());
     rec('intro dismisses on tap and restores play', st.introShowing === false, `introShowing=${st.introShowing}`);
+    await sleep(250);
+    const startLight = await page.evaluate(() => {
+      const g = window.__G, s = window.__KG.state();
+      return { s: s.startLight, pf: !!(g.p && g.p.flash), ff: !!(g.flags && g.flags.flash), batt: g.p && g.p.batt };
+    });
+    rec('game starts with player torch light ON', startLight.s === true && startLight.pf === true && startLight.ff === true && typeof startLight.batt === 'number' && startLight.batt > 0, JSON.stringify(startLight));
     const winHiddenHit = await page.evaluate(() => {
       const win = document.getElementById('kgWin');
       const again = document.getElementById('kgAgain');
@@ -177,6 +183,29 @@ function INSTRUMENT() {
       `playerBat=${JSON.stringify(clean.playerBat)} komal=${JSON.stringify(clean.komalBat)}`);
     if (shots) await page.screenshot({ path: path.join(shotDir, 'granny-clean.png') });
 
+    // 2b. Base gate locked/open prompt feedback
+    const baseGate = await page.evaluate(async () => {
+      const g = window.__G;
+      const orig = g.tgt;
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const out = {};
+      g.tgt = () => ({ door: true, id: 'door_audit', q: { lock: 'sec' }, name: 'Main Gate' });
+      await wait(420);
+      let st = window.__KG.state();
+      let pr = document.getElementById('kgPrompt');
+      out.locked = { baseGate: st.baseGate, prompt: st.prompt, cls: pr ? pr.className : '', text: pr ? pr.textContent : '' };
+      g.tgt = () => ({ door: true, id: 'door_audit', q: { lock: '' }, name: 'Main Gate' });
+      await wait(420);
+      st = window.__KG.state();
+      out.open = { baseGate: st.baseGate, prompt: st.prompt };
+      g.tgt = orig;
+      await wait(220);
+      return out;
+    });
+    rec('locked gate shows GATE LOCKED message and unlocked gate shows open prompt',
+      !!(baseGate.locked.baseGate && baseGate.locked.baseGate.locked) && /GATE LOCKED/i.test(baseGate.locked.prompt || '') && /locked hai/i.test(baseGate.locked.text || '') && /kgLocked/.test(baseGate.locked.cls || '') && !!(baseGate.open.baseGate && !baseGate.open.baseGate.locked) && /GATE OPEN/i.test(baseGate.open.prompt || ''),
+      JSON.stringify(baseGate));
+
     // 3. Audio routing
     const audio = await page.evaluate(() => {
       const g = window.__G;
@@ -215,7 +244,7 @@ function INSTRUMENT() {
     await sleep(250);
     const lockState = await page.evaluate(() => ({ s: window.__KG.state(), win: document.getElementById('kgWin').classList.contains('on'), seq: window.__KG.state().sequence }));
     rec('route with missing parts shows lock message and does not start escape',
-      st.target && st.target.type === 'route' && st.target.id === 'car' && lockState.seq === null && lockState.win === false && /Need:/i.test(lockState.s.prompt),
+      st.target && st.target.type === 'route' && st.target.id === 'car' && lockState.seq === null && lockState.win === false && /Need:/i.test(lockState.s.prompt) && /GATE LOCKED/i.test(lockState.s.prompt),
       `target=${JSON.stringify(st.target)} prompt=${JSON.stringify(lockState.s.prompt)}`);
 
     // 5. All 4 route flows

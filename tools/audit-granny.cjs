@@ -96,7 +96,7 @@ function INSTRUMENT() {
       if (m === 'play') break;
       try {
         if (m === 'intro' && box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-        await page.keyboard.press('Enter');
+        else await page.keyboard.press('Enter');
       } catch (e) {}
       await page.waitForTimeout(350);
     }
